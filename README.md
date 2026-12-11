@@ -2,7 +2,7 @@
 
 Вторая часть трэш-GTA про Мелстроя, теперь в 3D. Играется прямо в браузере, лучше всего на телефоне боком.
 
-**Играть:** https://spirtiii.github.io/GrandMelstroy2/
+**Играть:** https://spirtiii.github.io/GrandMellstroy2/
 
 ## Что есть
 

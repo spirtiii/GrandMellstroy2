@@ -24,7 +24,8 @@ const NAV = []; // nodes {x,z,nb:[{n, cross:{axis,i,j}|null}]}
 function nearestNode(x, z) { let b = 0, bd = 1e9; for (let i = 0; i < NAV.length; i++) { const d = Math.abs(NAV[i].x - x) + Math.abs(NAV[i].z - z); if (d < bd) { bd = d; b = i; } } return b; }
 
 function spawnChar(kind, x, z, o = {}) {
-  let look = {};
+  let look = kind === 'ped' ? { rand: !o.kid, ...o, ...(o.look || {}) } : {};
+  let role = null; if (kind === 'ped' && Object.keys(o).length === 0) { role = pickRole(); roleLook(role, look); }
   if (kind === 'cop') look = { shirt: 0x1a3d7c, pants: 0x14213d, cap: 0x14213d, shoe: 0x111111 };
   if (kind === 'swat') look = { shirt: 0x263238, pants: 0x263238, cap: 0x111111, vest: 0x37474f, shoe: 0x111111 };
   if (kind === 'enemy') look = { shirt: o.shirt ?? 0xb71c1c, pants: 0x212121 };
@@ -34,7 +35,9 @@ function spawnChar(kind, x, z, o = {}) {
   c.weapon = o.weapon ?? (kind === 'cop' ? 'pistol' : kind === 'swat' ? 'uzi' : kind === 'gang' ? pick(['bat', 'pistol', 'fist']) : kind === 'enemy' ? (o.boss ? 'uzi' : 'pistol') : 'fist');
   if (kind === 'ped') { c.type = Math.random() < .15 ? 'brave' : Math.random() < .12 ? 'fan' : 'normal'; c.node = nearestNode(x, z); c.prev = -1; c.target = c.node; }
   h.root.position.set(c.x, c.y, c.z);
-  chars.push(c); return c;
+  chars.push(c);
+  if (kind === 'ped') { if (role) c.role = role === 'couple' ? 'walker' : role; initRole(c); if (role === 'couple') { const m = spawnChar('ped', x + .8, z, { noRole: true }); m.follow = c; m.role = 'partner'; } }
+  return c;
 }
 function removeChar(c) { c.removed = true; removeHuman(c.h); const i = chars.indexOf(c); if (i >= 0) chars.splice(i, 1); }
 
@@ -69,7 +72,7 @@ function hurtChar(c, dmg, src, sx, sz, vx = 0, vy = 0, vz = 0) {
     startRagdoll(c.h, vx, vy, vz, rand(-2, 2)); c.downT = 2.6;
   }
 }
-function panicChar(c, x, z) { if (c.kind !== 'ped' || c.dead) return; if (c.state !== 'flee' && c.state !== 'cower' && Math.random() < .35) bubble(c, pick(PANIC), 1.4); if (c.state !== 'flee' && Math.random() < .25) sfx('scream', volAt(c.x, c.z) * .5); c.threat = { x, z }; const d = Math.hypot(c.x - x, c.z - z); c.state = d < 7 && Math.random() < .4 ? 'cower' : 'flee'; c.stateT = c.state === 'cower' ? rand(1.5, 3) : 0; }
+function panicChar(c, x, z) { if (c.kind !== 'ped' || c.dead || c.hidden || c.role === 'busker') return; if (c.state !== 'flee' && c.state !== 'cower' && Math.random() < .35) bubble(c, pick(PANIC), 1.4); if (c.state !== 'flee' && Math.random() < .25) sfx('scream', volAt(c.x, c.z) * .5); c.threat = { x, z }; const d = Math.hypot(c.x - x, c.z - z); c.state = d < 7 && Math.random() < .4 ? 'cower' : 'flee'; c.stateT = c.state === 'cower' ? rand(1.5, 3) : 0; }
 function groupAggro(c) { c.aggro = true; for (const o of chars) if (o !== c && !o.dead && ((c.group && o.group === c.group) || (c.kind === 'gang' && o.kind === 'gang' && Math.hypot(o.x - c.x, o.z - c.z) < 30))) o.aggro = true; }
 const cashDrops = [];
 const cashGeo = new THREE.BoxGeometry(.5, .12, .28), cashMat = new THREE.MeshLambertMaterial({ color: 0x43a047, emissive: 0x1b5e20, emissiveIntensity: .4 });
@@ -86,7 +89,7 @@ function updCash(dt) {
 const CRIME = { assault: 1, carjack: 1, shoot: 1, murder: 1, explosion: 1, copAssault: 2, copKill: 2, ram: 1 };
 let crimeCd = 0;
 function addCrime(type, x, z) {
-  const lvl = CRIME[type] || 1;
+  const lvl = CRIME[type] || 1; filmCrime(x, z);
   if (copSees(x, z, 45)) { if (type === 'copKill') addWanted(S.wanted < 2 ? 2 - S.wanted + 1 : 1); else if (S.wanted < lvl || type === 'murder' || type === 'copAssault') addWanted(S.wanted < lvl ? lvl - S.wanted : (Math.random() < .5 ? 1 : 0)); police.lastX = P.x; police.lastZ = P.z; police.seenT = 0; return; }
   if (type === 'explosion' && S.wanted === 0) { addWanted(1); return; }
   if (crimeCd > 0) return; crimeCd = 1.5;
@@ -96,7 +99,7 @@ function addCrime(type, x, z) {
 }
 function copSees(x, z, R = 40) {
   for (const c of chars) if ((c.kind === 'cop' || c.kind === 'swat') && !c.dead && c.downT <= 0 && Math.hypot(c.x - x, c.z - z) < R && los(c.x, c.z, x, z)) return true;
-  for (const c of cars) if ((c.type === 'police' || c.type === 'swat') && c.driver === 'cop' && Math.hypot(c.x - x, c.z - z) < R + 10 && los(c.x, c.z, x, z)) return true;
+  for (const c of cars) if ((c.type === 'police' || c.type === 'swat') && (c.driver === 'cop' || (c.patrol && c.dh && c.driver === 'npc')) && Math.hypot(c.x - x, c.z - z) < R + 10 && los(c.x, c.z, x, z)) return true;
   if (heli && !heli.dead && Math.hypot(heli.x - x, heli.z - z) < 70) return true;
   return false;
 }
@@ -165,13 +168,15 @@ function updChar(c, dt) {
   c.x = clamp(c.x, -LIMIT, LIMIT); c.z = clamp(c.z, -LIMIT, LIMIT); c.y = groundY(c.x, c.z);
   const A = h.anim; A.speed = c.speed; A.mode = mode; A.weapon = c.weapon; A.aim = aim ? 1 : 0; A.pitch = 0;
   const near = Math.abs(c.x - camera.position.x) + Math.abs(c.z - camera.position.z) < 150;
-  h.visible = true; if (near) { animate(h, dt); if (c.speed > .5 && Math.abs(c.x - camera.position.x) + Math.abs(c.z - camera.position.z) < 40) footprints(h, c.x, c.z, c.yaw, c.speed, c.job === 'kid' ? .7 : 1); }
+  h.visible = !c.hidden; if (near && !c.hidden) { animate(h, dt); if (c.speed > .5 && Math.abs(c.x - camera.position.x) + Math.abs(c.z - camera.position.z) < 40) footprints(h, c.x, c.z, c.yaw, c.speed, c.job === 'kid' ? .7 : 1); }
   h.root.position.set(c.x, c.y, c.z); h.root.rotation.y = c.yaw;
 }
 function updPed(c, dt, dP) {
+  if (c.hidden) return roleThink(c, dt, dP) || 'idle';
   if (gunfireT > 0 && c.state !== 'flee' && c.state !== 'cower' && c.state !== 'fight' && Math.hypot(gunfireX - c.x, gunfireZ - c.z) < 32) panicChar(c, gunfireX, gunfireZ);
   if (c.state === 'taxi') { c.yaw = Math.atan2(P.x - c.x, P.z - c.z); return Math.sin(GT.t * 3) > 0 ? 'phone' : 'idle'; }
   if (c.state === 'cower') { c.stateT -= dt; if (c.stateT <= 0) c.state = 'flee'; return 'cower'; }
+  if (c.state === 'film') { c.stateT -= dt; c.yaw += angDiff(c.yaw, Math.atan2(c.filmX - c.x, c.filmZ - c.z)) * Math.min(1, dt * 4); if (c.stateT <= 0) c.state = 'walk'; return 'film'; }
   if (c.state === 'call') {
     c.stateT -= dt; c.yaw += angDiff(c.yaw, Math.atan2(P.x - c.x, P.z - c.z)) * dt * 3;
     if (c.stateT <= 0) { c.state = 'flee'; c.threat = { x: P.x, z: P.z }; if (S.wanted < c.callLvl + 1) { addWanted(Math.max(1, c.callLvl - S.wanted)); toast('📞 Свидетель вызвал полицию', 'bad', 2000); } }
@@ -197,8 +202,10 @@ function updPed(c, dt, dP) {
   }
   // walk along nav graph
   if (c.job === 'janitor') { const r = janitorThink(c, dt); if (r) return r; }
+  if (c.follow) { const r = followThink(c, dt); if (r) return r; }
+  if (c.role && c.role !== 'walker' && c.role !== 'partner') { const r = roleThink(c, dt, dP); if (r) return r; }
   let phoneWalk = false;
-  if (!c.job && c.type !== 'fan') { const am = pedAmbient(c, dt, dP); if (am === 'phonewalk') phoneWalk = true; else if (am) return am; }
+  if (!c.job && c.type !== 'fan' && c.role !== 'jogger' && c.role !== 'courier' && c.role !== 'drunk') { const am = pedAmbient(c, dt, dP); if (am === 'phonewalk') phoneWalk = true; else if (am) return am; }
   if (c.type === 'fan' && !c.fanDone && dP < 10 && !P.car && !P.dead) { c.fanDone = true; c.state = 'fan'; c.stateT = 7; bubble(c, pick(['Мелстрой!!! Можно фотку?', 'О, это же он!', 'Брат, сфоткаемся?']), 2); return 'idle'; }
   if (dP < 4 && !P.car && !c.said && Math.random() < dt * .6) { c.said = true; bubble(c, pick(PED_LINES), 2.2); }
   const N = NAV[c.target];
@@ -210,7 +217,7 @@ function updPed(c, dt, dP) {
     c.waitT = 0; c.prev = c.target; c.target = e.n; c.crossing = !!e.cross;
     return 'idle';
   }
-  moveChar(c, dx, dz, c.crossing ? 2.3 : 1.6, dt);
+  moveChar(c, dx, dz, c.crossing ? Math.max(2.3, c.walkSp || 0) : (c.walkSp || 1.6), dt);
   return phoneWalk ? 'phone' : 'idle';
 }
 function updFighter(c, dt, dP) {
@@ -324,10 +331,10 @@ function spawnTraffic(type, nearX, nearZ, minD = 60, maxD = 140, driver = 'npc',
   }
   return null;
 }
-function addDriver(c, kind) { const h = makeHuman(kind === 'cop' ? { shirt: 0x1a3d7c, cap: 0x14213d } : kind === 'swat' ? { shirt: 0x263238, cap: 0x111111 } : {}); h.anim.mode = 'sit'; c.dh = h; c.dhKind = kind; }
+function addDriver(c, kind) { const h = makeHuman(kind === 'cop' ? { shirt: 0x1a3d7c, cap: 0x14213d, shoe: 0x111111, top: 14 } : kind === 'swat' ? { shirt: 0x263238, cap: 0x111111, top: 15 } : { rand: true }); h.anim.mode = 'sit'; c.dh = h; c.dhKind = kind; }
 function removeCar(c) { if (c.dh) removeHuman(c.dh); scene.remove(c.g); const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1); c.removed = true; }
 function carRammed(c, sp) {
-  if (c.driver === 'cop') { addCrime('copAssault', c.x, c.z); return; }
+  if (c.driver === 'cop' || c.patrol) { addCrime('copAssault', c.x, c.z); return; }
   if (c.driver !== 'npc' || !c.ai) return;
   if (c.ai.mode === 'lane' && sp > 4) { const r = Math.random(); if (r < .3) { c.ai.mode = 'angry'; c.ai.t = 15; if (c.dh) bubble(c, pick(['Ты чё творишь?!', 'Стой, урод!', 'Я тебя догоню!']), 2); } else if (r < .55) { c.ai.mode = 'flee'; c.ai.t = 12; } else if (r < .7) { exitDriver(c, true); } else sfx('horn', volAt(c.x, c.z)); }
 }
@@ -441,6 +448,7 @@ function makeRoadblock() {
     const pc = makeCar('police'); pc.x = x; pc.z = z; pc.yaw = horiz ? 0 : Math.PI / 2; pc.y = groundY(x, z); pc.driver = null; pc.roadblock = true; cars.push(pc);
     const cop = spawnChar('cop', x + (horiz ? -3 * Math.sign(vx) : 0), z + (horiz ? 0 : -3 * Math.sign(vz))); cop.home = { x: cop.x, z: cop.z };
   }
+  if (S.wanted >= 2) addSpikes(horiz ? along - Math.sign(vx) * 10 : rp, horiz ? rp : along - Math.sign(vz) * 10, horiz);
   toast('🚧 Впереди блокпост!', 'bad', 1800);
 }
 function spawnHeli() {

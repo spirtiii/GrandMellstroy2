@@ -17,36 +17,67 @@ async function csStart() {
   CS.on = true; CS.skip = false; input.fire = false; input.mx = input.mz = 0;
   document.body.classList.add('cine'); if (job.on) endJob();
   CS.pos.copy(camera.position); const d = V3(); camera.getWorldDirection(d); CS.look.copy(camera.position).addScaledVector(d, 10);
-  await wait(.35);
+  CS.lastCamT = GT.t; CS.speaker = null;
+  $('#fade').style.opacity = 1; await wait(.35);
+  csClearArea(); $('#fade').style.opacity = 0;
+}
+// keep the set clean: random passers-by and traffic leave the scene
+function csClearArea() {
+  for (const c of chars.slice()) if (c.kind === 'ped' && !c.keep && !c.job && c.state !== 'actor' && Math.hypot(c.x - P.x, c.z - P.z) < 22) removeChar(c);
+  for (const c of cars.slice()) if (!c.keep && !c.owned && c !== P.car && !c.roadblock && c.driver === 'npc' && Math.hypot(c.x - P.x, c.z - P.z) < 38) removeCar(c);
 }
 async function csEnd(keepActors = false) {
+  if (!CS.skip) { $('#fade').style.opacity = .85; setTimeout(() => { $('#fade').style.opacity = 0; }, 260); }
   subEl.classList.remove('on'); document.body.classList.remove('cine'); CS.on = false; CS.cam = null; CS.skip = false; csLight.intensity = 0;
   if (!keepActors) clearActors();
   P.h.anim.mode = 'idle'; camYaw = P.car ? P.car.yaw : P.yaw; camPitch = .26; camDist = 0;
 }
 $('#skip').addEventListener('pointerdown', e => { e.stopPropagation(); if (CS.on) { CS.skip = true; sfx('click'); } });
-function cam(px, py, pz, lx, ly, lz, dur = 0) { CS.cam = { p0: CS.pos.clone(), p1: V3(px, py, pz), l0: CS.look.clone(), l1: V3(lx, ly, lz), t0: GT.t, dur: CS.skip ? 0 : dur }; return dur && !CS.skip ? wait(dur) : Promise.resolve(); }
+function cam(px, py, pz, lx, ly, lz, dur = 0) { CS.lastCamT = GT.t; CS.cam = { p0: CS.pos.clone(), p1: V3(px, py, pz), l0: CS.look.clone(), l1: V3(lx, ly, lz), t0: GT.t, dur: CS.skip ? 0 : dur }; return dur && !CS.skip ? wait(dur) : Promise.resolve(); }
 function camAt(a, dist = 3.2, h = 1.7, ang = 0, lookH = 1.55, dur = 0) { const yaw = a.yaw + ang; return cam(a.x + Math.sin(yaw) * dist, (a.y || 0) + h, a.z + Math.cos(yaw) * dist, a.x, (a.y || 0) + lookH, a.z, dur); }
 function camTwo(a, b, side = 1, dist = 4.5, dur = 0) { const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1; return cam(mx - dz / L * dist * side, 1.9, mz + dx / L * dist * side, mx, 1.4, mz, dur); }
+const _csP = V3();
 const csLight = new THREE.PointLight(0xfff0dd, 0, 14, 1.2); scene.add(csLight);
 function updCutCam() {
   const c = CS.cam; csLight.intensity = CS.on ? 1.5 + TOD.night * 4 : 0; if (!c) return false;
   const k = c.dur ? smooth(clamp((GT.t - c.t0) / c.dur, 0, 1)) : 1;
   CS.pos.lerpVectors(c.p0, c.p1, k); CS.look.lerpVectors(c.l0, c.l1, k);
-  camera.position.copy(CS.pos); camera.lookAt(CS.look); csLight.position.copy(CS.pos).lerp(CS.look, .25); csLight.position.y += .6; return true;
+  // camera collision: never end up inside a wall or behind one
+  _csP.copy(CS.pos);
+  for (let t = 1; t > .15; t -= .08) { _csP.lerpVectors(CS.look, CS.pos, t); if (!camBlocked(_csP.x, _csP.z, _csP.y) && (t < .3 || los(CS.look.x, CS.look.z, _csP.x, _csP.z, Math.min(_csP.y, CS.look.y)))) break; }
+  camera.position.copy(_csP); camera.lookAt(CS.look); csLight.position.copy(CS.pos).lerp(CS.look, .25); csLight.position.y += .6; return true;
 }
 // say(): subtitles with speaker, emotion and typewriter
 const MOODS = { sad: '😢', happy: '😄', angry: '😠', laugh: '🤣', shock: '😱', love: '🥺', evil: '😈', drunk: '🥴', cool: '😎', '': '' };
 let sayRes = null;
 subEl.addEventListener('pointerdown', e => { e.stopPropagation(); if (sayRes) { const r = sayRes; sayRes = null; r(); } });
+const SPK = () => ({ [N.g]: ['grandma'], [N.a]: ['ashot', 'ashotHurt'], [N.s]: ['sanya'], [N.v]: ['valera'], [N.d]: ['director'], [N.k]: ['masha'], [N.p]: ['petrov'], [N.o]: ['palych'] });
+function speakerOf(who) {
+  if (who.includes('по телефону') || who.includes('(')) return null;
+  if (who === N.m) return P.car ? null : PA;
+  const keys = SPK()[who]; if (!keys) return null;
+  let best = null, bd = 30; for (const a of CS.actors) if (keys.includes(a.look)) { const d = Math.hypot(a.x - P.x, a.z - P.z); if (d < bd) { bd = d; best = a; } }
+  return best;
+}
+const CALM = ['idle', 'talk', 'phone', 'sitb'];
 async function say(who, text, mood = '', col = '#ffd54a', dur) {
   if (CS.skip) return chk();
+  const sp = CS.on ? speakerOf(who) : null, prevMode = sp ? sp.mode : null;
+  if (sp && CALM.includes(sp.mode) && !sp.tgt && sp.mode !== 'phone' && sp.mode !== 'sitb') { sp.mode = 'talk'; if (sp === PA) P.h.anim.mode = 'talk'; }
+  // auto over-the-shoulder shot when the director has held one static shot for a while
+  if (sp && CS.on && CS.speaker !== sp && GT.t - CS.lastCamT > 3.5 && (!CS.cam || !CS.cam.dur || GT.t - CS.cam.t0 > CS.cam.dur)) {
+    let li = null, ld = 7; for (const a of [PA, ...CS.actors]) if (a !== sp) { const d = Math.hypot(a.x - sp.x, a.z - sp.z); if (d < ld && d > .5) { ld = d; li = a; } }
+    if (li) { const dx = sp.x - li.x, dz = sp.z - li.z, L = Math.hypot(dx, dz), side = CS.alt = -(CS.alt || 1); const bx = li.x - dx / L * 1.6 + (-dz / L) * .7 * side, bz = li.z - dz / L * 1.6 + (dx / L) * .7 * side; cam(bx, (li.y || 0) + 1.75, bz, sp.x, (sp.y || 0) + 1.5, sp.z, .9); CS.lastCamT = GT.t - 2; }
+  }
+  CS.speaker = sp;
   subEl.innerHTML = `<b style="color:${col}">${who}</b><span class="m">${MOODS[mood] || ''}</span><p></p><i>▶</i>`; subEl.classList.add('on');
   const p = subEl.querySelector('p'); let n = 0;
   const tw = setInterval(() => { n += 2; p.textContent = text.slice(0, n); if (n >= text.length) clearInterval(tw); }, 22);
   const T = dur ?? clamp(1.4 + text.length * .055, 2.2, 7);
   await Promise.race([wait(T), new Promise(r => sayRes = r)]);
-  clearInterval(tw); sayRes = null; chk();
+  clearInterval(tw); sayRes = null;
+  if (sp && sp.mode === 'talk' && prevMode !== 'talk') { sp.mode = prevMode; if (sp === PA) P.h.anim.mode = prevMode; }
+  chk();
 }
 /* ---------- actors ---------- */
 const LOOKS = {

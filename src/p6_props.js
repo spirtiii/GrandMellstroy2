@@ -118,7 +118,7 @@ function collectGlows() {
   const n = TOD.night, cx = camera.position.x, cz = camera.position.z;
   if (n > .05) for (const p of props) { if (p.t !== 'lamp' || p.broken) continue; if (Math.abs(p.x - cx) + Math.abs(p.z - cz) > 140) continue; _ld.set(0, 5.18, 1.1).applyQuaternion(p.q); lg(p.x + _ld.x, p.y + _ld.y, p.z + _ld.z, 0xffd27a, 3.2, n * .9); }
   for (const c of cars) {
-    if (!c.g.visible || c.dead) continue; const T = c.T, s = Math.sin(c.yaw), co = Math.cos(c.yaw);
+    if (!c.g.visible || c.dead || c.tumble) continue; const T = c.T, s = Math.sin(c.yaw), co = Math.cos(c.yaw);
     for (const sd of [-1, 1]) {
       const x = sd * (T.W / 2 - .32);
       if (c.hl.visible && (n > .1 || c.driver === 'cop')) { const [hx, hz] = toWorld(c, x, T.L / 2 + .1); lg(hx, c.y + T.belt - T.hood - .23, hz, 0xfff6d5, 1.6, .3 + n * .7); }

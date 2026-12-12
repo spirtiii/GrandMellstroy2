@@ -8,7 +8,7 @@ function phone(text, then) {
   const btn = callEl.querySelector('button'); btn.onclick = () => { btn.onclick = null; callEl.style.display = 'none'; sfx('click'); then && then(); };
 }
 let objSub = '';
-function setObj(text, x, z, sub) { if (sub !== undefined) objSub = sub; if (!text) objSub = ''; $('#mission').style.display = text ? 'block' : 'none'; $('#mission span').textContent = text || ''; $('#mission em').textContent = objSub; if (x !== undefined && x !== null) { objMarker.visible = !CS.on; objMarker.position.set(x, groundY(x, z) + 1.2, z); objMarker.userData.x = x; objMarker.userData.z = z; } else objMarker.visible = false; }
+function setObj(text, x, z, sub) { if (sub !== undefined) objSub = sub; if (!text) objSub = ''; $('#mission').style.display = text ? 'block' : 'none'; $('#mission span').textContent = text || ''; $('#mission em').textContent = objSub; if (x !== undefined && x !== null) { objMarker.visible = !CS.on; objMarker.position.set(x, groundY(x, z) + 1.2, z); objMarker.userData.x = x; objMarker.userData.z = z; objMarker.userData.has = true; } else { objMarker.visible = false; objMarker.userData.has = false; } }
 const nearXZ = (x, z, r) => Math.hypot(P.x - x, P.z - z) < r;
 /* =================== HUD =================== */
 function updHud() {
@@ -59,12 +59,14 @@ function drawMap() {
   const px = P.inside ? P.inside.door.x : P.x, pz = P.inside ? P.inside.door.z : P.z;
   mg.translate(R, R); mg.rotate(camYaw - Math.PI); mg.scale(sc, sc);
   mg.drawImage(mapBase, -LIMIT - px, -LIMIT - pz, 2 * LIMIT, 2 * LIMIT);
+  drawRoute(mg, px, pz, sc);
   if (S.wanted > 0 && police.seenT > 1) { mg.strokeStyle = 'rgba(255,60,60,.9)'; mg.fillStyle = 'rgba(255,40,40,.13)'; mg.lineWidth = 2 / sc; mg.beginPath(); mg.arc(police.lastX - px, police.lastZ - pz, searchR(), 0, 7); mg.fill(); mg.stroke(); }
   const dot = (x, z, col, r = 5) => { mg.fillStyle = col; mg.beginPath(); mg.arc(x - px, z - pz, r / sc, 0, 7); mg.fill(); mg.strokeStyle = '#000'; mg.lineWidth = 1.5 / sc; mg.stroke(); };
   for (const d of doors) { if (d.kind === 'shop') dot(d.x, d.z, '#29b6f6', 6); else if (d.kind === 'mansion') dot(d.x, d.z, '#ffd54a', 8); }
   for (const c of cars) if (c.owned && c !== P.car) dot(c.x, c.z, '#7CFC6A', 5); else if (c.driver === 'cop') dot(c.x, c.z, GT.t % .5 < .25 ? '#ff1744' : '#2979ff', 5);
   for (const c of chars) if (!c.dead && (c.kind === 'enemy' || (c.kind === 'gang' && c.aggro) || ((c.kind === 'cop' || c.kind === 'swat') && S.wanted > 0))) dot(c.x, c.z, c.kind === 'cop' || c.kind === 'swat' ? '#448aff' : '#ff5252', 4);
   if (heli) dot(heli.x, heli.z, '#2979ff', 7);
+  dot(GARAGE.x, GARAGE.z, '#00e676', 6); if (GPS.wp) dot(GPS.wp.x, GPS.wp.z, '#e040fb', 7);
   if (objMarker.visible) { let ox = objMarker.userData.x - px, oz = objMarker.userData.z - pz; const d = Math.hypot(ox, oz), lim = (R - 8) / sc; if (d > lim) { ox = ox / d * lim; oz = oz / d * lim; } dot(px + ox, pz + oz, '#ffd54a', 8); }
   mg.restore();
   mg.save(); mg.translate(R, R); mg.rotate(-(P.car ? P.car.yaw : P.yaw) + camYaw);
@@ -76,10 +78,12 @@ const actBtn = $('#bAct');
 let curAct = null;
 function findAction() {
   if (P.downT > 0) return null;
-  if (P.car) return { label: 'ВЫЙТИ', icon: '🚪', fn: () => exitCar() };
+  if (P.car) return P.car.flipped ? { label: 'ПЕРЕВЕРНУТЬ', icon: '🔄', fn: () => unflipCar(P.car) } : P.car.tumble ? null : { label: 'ВЫЙТИ', icon: '🚪', fn: () => exitCar() };
   if (P.inside) { for (const s of P.inside.spots) if (nearXZ(s.x, s.z, 1.6)) return s; return null; }
   for (const d of doors) if (d.kind !== 'none' && nearXZ(d.x, d.z, 1.8)) return { label: d.kind === 'mansion' ? 'ДОМОЙ' : 'ВОЙТИ', icon: '🚪', fn: () => enterInterior(d) };
-  const c = nearestCar(); if (c) return { label: c.driver ? 'УГНАТЬ' : 'СЕСТЬ', icon: '🚗', fn: () => enterCar(c), car: c };
+  for (const fc of cars) if (fc.flipped && !fc.dead && !fc.burnT && nearXZ(fc.x, fc.z, 3.5)) return { label: 'ПЕРЕВЕРНУТЬ', icon: '🔄', fn: () => unflipCar(fc) };
+  const bk = nearBusker(); if (bk) return { label: 'ДОНАТ 50₽', icon: '🎸', fn: donateBusker };
+  const c = nearestCar(); if (c && !c.tumble) return { label: c.driver ? 'УГНАТЬ' : 'СЕСТЬ', icon: '🚗', fn: () => enterCar(c), car: c };
   return null;
 }
 function updAction() {
@@ -94,6 +98,7 @@ const camPos = V3(), camTgt = V3(); let shakeT = 0;
 function camBlocked(x, z, y) { const b = pointBlocked(x, z, y); return b && b.tag !== 'pole' && b.tag !== 'tree' && (b.maxx - b.minx) > 1.3 && (b.maxz - b.minz) > 1.3 ? b : null; }
 let titleA = 0;
 function updCamera(dt) {
+  if (window.__camO) { const o = window.__camO; camera.position.set(o[0], o[1], o[2]); camera.lookAt(o[3], o[4], o[5]); return; }
   if (!playing) { const Y = POI.yolka || POI.park; titleA += dt * .06; camera.position.set(Y.x + Math.sin(titleA) * 48, 16 + Math.sin(titleA * .7) * 4, Y.z + Math.cos(titleA) * 48); camera.lookAt(Y.x, 7, Y.z); return; }
   if (CS.on && updCutCam()) return;
   camDragT -= dt;
@@ -112,6 +117,7 @@ function updCamera(dt) {
   camDist = lerp(camDist || d, d, d < camDist ? 1 : Math.min(1, dt * 3));
   let py = ty + camDist * Math.sin(pitch);
   const px = tx - fx * camDist * Math.cos(pitch), pz = tz - fz * camDist * Math.cos(pitch);
+  if (!inCar && !P.inside) py += clamp((3.4 - camDist) / 1.8, 0, 1) * 1.6; // pushed against a wall: rise over the shoulder
   if (P.inside) py = Math.min(py, 3.7);
   py = Math.max(py, groundY(px, pz) + .35);
   camPos.set(px, py, pz);
@@ -127,7 +133,7 @@ function die(kind) {
   if (P.dead) return; P.dead = true; input.fire = false; abortMission('death');
   if (P.car) exitCar(true);
   if (kind === 'wasted' && !P.h.rd) startRagdoll(P.h, rand(-2, 2), 1, rand(-2, 2), rand(-1, 1));
-  if (kind === 'busted') P.h.anim.mode = 'cower';
+  if (kind === 'busted') P.h.anim.mode = 'cuffed';
   if (job.on) endJob();
   const loss = Math.floor(S.money * (kind === 'busted' ? .15 : .1));
   $('#dead h1').textContent = kind === 'busted' ? 'ПОВЯЗАЛИ' : 'ПОТРАЧЕНО';
@@ -158,7 +164,7 @@ let playing = false, last = performance.now(), saveT = 0, fpsAcc = 0, fpsN = 0, 
 function step(dt) {
   if (paused || !playing) return;
   GT.t += dt;
-  const hideMk = CS.on; for (const m of doorMarkers) m.visible = !hideMk; objMarker.userData.hide = hideMk; if (hideMk) objMarker.visible = false;
+  const hideMk = CS.on; for (const m of doorMarkers) m.visible = !hideMk; if (P.inside) for (const sp of P.inside.spots) if (sp.mk) sp.mk.visible = !hideMk; objMarker.userData.hide = hideMk; if (hideMk) objMarker.visible = false;
   if (CS.on) { if (P.car) { P.car.thr = 0; P.car.brake = 1; P.car.steer = 0; } crossEl.style.display = 'none'; actBtn.style.display = 'none'; curAct = null; }
   else if (!P.dead && !menuOpen) {
     if (P.car) updPlayerCar(dt); else updPlayerFoot(dt);
@@ -169,7 +175,7 @@ function step(dt) {
   wheelI = 0; updCars(dt);
   if (P.car) { P.x = P.car.x; P.z = P.car.z; P.y = P.car.y; }
   updProps(dt); updRockets(dt);
-  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
+  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updLife2(dt); updGPS(dt); updGarage(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
   if (P.inside) for (const n of P.inside.npcs) { n.anim.mode = 'idle'; animate(n, dt); }
   if (gunfireT > 0) gunfireT -= dt;
   if (hurtFlash > 0) { hurtFlash -= dt; if (hurtFlash <= 0) $('#flash').style.opacity = 0; }
@@ -206,7 +212,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (TEST && window.__manual) return;
-  step(dt); renderFrame(dt);
+  step(dt); updMusic(dt); renderFrame(dt);
   fpsAcc += dt; fpsN++; if (fpsAcc > 1) { FPS = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; adaptQuality(); }
 }
 // adaptive resolution: keep the game smooth on weak phones

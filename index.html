@@ -8,8 +8,9 @@
 <meta name="theme-color" content="#0b1020">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<link rel="preload" href="three.module.min.js" as="script" crossorigin>
-<link rel="modulepreload" href="game.js?v=4">
+<script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
+<link rel="modulepreload" href="three.module.min.js">
+<link rel="modulepreload" href="game.js?v=5">
 <style>
 @font-face{font-family:Rubik;font-weight:700;src:url(rubik-cyrillic-700-normal.woff2) format('woff2');unicode-range:U+0400-04FF;font-display:swap}
 @font-face{font-family:Rubik;font-weight:700;src:url(rubik-latin-700-normal.woff2) format('woff2');font-display:swap}
@@ -48,6 +49,8 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 @keyframes tin{from{opacity:0;transform:translateY(12px) scale(.92)}}
 .bub{position:absolute;transform:translate(-50%,-100%);background:#fff;color:#111;border-radius:12px;padding:4px 9px;font-size:12px;white-space:nowrap;box-shadow:0 3px 10px #0006}
 .bub:after{content:'';position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-top-color:#fff;border-bottom:0}
+.bub.note{background:none;box-shadow:none;color:#ffe082;font-size:20px;text-shadow:0 2px 4px #000;padding:0}.bub.note:after{display:none}
+.bub.mega{background:#0d47a1;color:#fff;font-weight:800;border:2px solid #ff1744}.bub.mega:after{border-top-color:#0d47a1}
 .tag{position:absolute;transform:translate(-50%,-100%);color:var(--red);font-size:12px;text-shadow:0 1px 3px #000;white-space:nowrap}
 #live{position:absolute;left:calc(12px + var(--sl));top:calc(152px + var(--st));border-radius:9px;padding:3px 9px;font-size:11px;display:flex;align-items:center;gap:6px;overflow:hidden}
 #live i{width:8px;height:8px;border-radius:50%;background:#ff1744;box-shadow:0 0 8px #ff1744;animation:blink 1s infinite}
@@ -201,8 +204,7 @@ body.cine #skip{display:block}
 </div>
 <div class="scr" id="dead"><h1>ПОТРАЧЕНО</h1><p id="deadTxt"></p></div>
 <div class="scr" id="credits"><div class="roll"><h1>GRAND OF MELSTROY 2</h1>Зимнее обновление<br><br><b>Мелстрой</b> — ты<br><b>Бабушка Зина</b> — лучшая бабушка Кривозаводска<br><b>Ашот</b> — шаурма с душой<br><b>Дед Мороз Валера</b> — самый настоящий<br><b>Маша и дети «Солнышка»</b> — снайперы снежками<br><b>Капитан Петров</b> — не наглей<br><b>Продюсер Саня</b> — это был контент<br><br>Спасибо, что играешь!<br>Чат, донаты, Кривозаводск — с Новым годом! 🎆<br><br><br>Нажми, чтобы продолжить</div></div>
-<script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
-<script type="module" src="game.js?v=4"></script>
+<script type="module" src="game.js?v=5"></script>
 <script>if('serviceWorker' in navigator && location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>

@@ -68,7 +68,9 @@ function playerCombat(dt) {
     } else if (tgt && tgt.T && tgt.T.L) { // car
       const end = V3(tgt.x + rand(-.8, .8), tgt.y + 1, tgt.z + rand(-.8, .8)); tracer(mz, end);
       damageCar(tgt, W.dmg * .5, 'player'); sparks(end.x, end.y, end.z, 3); sfx('metal', volAt(end.x, end.z) * .4);
-      if (tgt.glassOk && Math.random() < .15) { tgt.glassOk = false; tgt.glass.material = burntGlass; glassBurst(tgt.x, tgt.y + 1.3, tgt.z, 10); sfx('glass', .5); }
+      if (Math.random() < .15) breakGlass(tgt, .5);
+      if (Math.random() < .22) { const [ql, qz] = toLocal(tgt, P.x, P.z); let bi = 0, bd = 1e9; tgt.wheelsL.forEach(([wx, wz], i) => { const d = Math.hypot(wx - ql, wz - qz); if (d < bd) { bd = d; bi = i; } }); popTyre(tgt, bi); }
+      if (Math.random() < .08) for (const m of tgt.mirrors) if (m.parent) { detachMirror(tgt, m); break; }
       if (tgt.driver === 'npc' && Math.random() < .3) { if (Math.random() < .5) exitDriver(tgt, false); else if (tgt.ai) { tgt.ai.mode = 'flee'; tgt.ai.t = 10; } }
       if (tgt.driver === 'cop') addCrime('copAssault', tgt.x, tgt.z);
     } else if (tgt && tgt.T && tgt.T.explosive) { tracer(mz, V3(tgt.x, .6, tgt.z)); explodeBarrel(tgt); }
@@ -117,7 +119,6 @@ function enterCar(c) {
   }
   c.driver = 'player'; c.ai = null; c.brake = 0; P.car = c; P.h.rd = null; sfx('door'); c.roadblock = false;
   camYaw = c.yaw; camDragT = 0; updControls();
-  if (radioOn) music.play().catch(() => { });
   if (c.onEnter) c.onEnter(c);
 }
 function exitCar(force) {
@@ -126,7 +127,7 @@ function exitCar(force) {
   let [x, z] = toWorld(c, c.T.W / 2 + .9, .4);
   if (pointBlocked(x, z)) [x, z] = toWorld(c, -c.T.W / 2 - .9, .4);
   P.x = x; P.z = z; P.y = groundY(P.x, P.z); P.vy = 0; P.air = false;
-  P.yaw = c.yaw; camYaw = c.yaw; sfx('door'); updControls(); music.pause();
+  P.yaw = c.yaw; camYaw = c.yaw; sfx('door'); updControls();
   setLoop('engine', 0); setLoop('engine2', 0); setLoop('skid', 0);
   if (force) { const s = speedOf(c); if (s > 6) { P.h.carMat = null; knockPlayer(c.vx * .6, 4, c.vz * .6); } }
 }
@@ -162,6 +163,7 @@ function updCars(dt) {
     if (c.driver === 'npc' && c.ai) { if (c.ai.mode === 'angry') { c.ai.t -= dt; aiPursue(c, dt, .85); if (c.ai.t <= 0 || P.inside) c.ai.mode = 'flee', c.ai.t = 5; } else if (c.ai.mode === 'chase') aiPursue(c, dt); else aiLane(c, dt); }
     else if (c.driver === 'cop') { const d = aiPursue(c, dt); if (!P.car && d < 13 && speedOf(c) < 3) { exitDriver(c); } if (P.car && speedOf(P.car) < 1.5 && d < 10) { c.slowT = (c.slowT || 0) + dt; if (c.slowT > 2.5) exitDriver(c); } if (S.wanted === 0) { c.driver = 'npc'; initLaneAI(c, Math.abs(Math.sin(c.yaw)) > .7 ? Math.sign(Math.sin(c.yaw)) : 0, Math.abs(Math.sin(c.yaw)) > .7 ? 0 : Math.sign(Math.cos(c.yaw))); } }
     else if (c.driver !== 'player' && c.driver !== 'script') { c.thr = 0; c.brake = 1; c.steer = 0; c.hand = false; }
+    if (CS.on && c.driver === 'npc' && Math.abs(c.x - P.x) + Math.abs(c.z - P.z) < 55) { c.thr = 0; c.brake = 1; }
     carPhysics(c, dt);
     carVsProps(c); carVsDrifts(c); carVsSnowmen(c); carTracks(c, dt); if (c.type === 'plow') plowWork(c, dt);
     placeCar(c, dt);
@@ -174,7 +176,7 @@ function updCars(dt) {
 /* =================== POPULATION =================== */
 let popT = 0;
 function populate(dt) {
-  if (P.inside) return;
+  if (P.inside || CS.on) return;
   popT -= dt; if (popT > 0) return; popT = .25;
   const near = (o, r) => Math.hypot(o.x - P.x, o.z - P.z) < r;
   for (let i = chars.length - 1; i >= 0; i--) { const c = chars[i]; if (c.keep) continue; if ((c.dead && c.deadT > 30 && !near(c, 40)) || !near(c, 140)) removeChar(c); }

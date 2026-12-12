@@ -503,19 +503,25 @@ function building(x0, x1, z0, z1, h, pal, shopFloor) {
   addBox(x0, x1, z0, z1, h);
 }
 function addDoor(x, z, nx, nz, kind, name, extra = {}) { const d = { x, z, nx, nz, kind, name, id: doors.length, ...extra }; doors.push(d); return d; }
-function facadeDoor(x0, x1, z0, z1, side, kind, name, extra) {
-  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+function facadeDoor(x0, x1, z0, z1, side, kind, name, extra, off = 0) {
+  const cx = (x0 + x1) / 2 + off * (x1 - x0), cz = (z0 + z1) / 2 + off * (z1 - z0);
   if (side === 'N') return addDoor(cx, z0 - .9, 0, -1, kind, name, extra);
   if (side === 'S') return addDoor(cx, z1 + .9, 0, 1, kind, name, extra);
   if (side === 'W') return addDoor(x0 - .9, cz, -1, 0, kind, name, extra);
   return addDoor(x1 + .9, cz, 1, 0, kind, name, extra);
 }
+const SHOPFAC = [], LOTS = []; // v10: shop-floor facades (signs) and all lots (street plates, roof signs)
 const SHOPK = [
   { id: 'store', name: 'Продукты 24', sign: '🛒 ПРОДУКТЫ 24', bg: '#2e7d32', fg: '#fff', door: 0x1b5e20 },
   { id: 'pharm', name: 'Аптека', sign: '✚ АПТЕКА', bg: '#ffffff', fg: '#2e7d32', door: 0xe0f2f1 },
   { id: 'cafe', name: 'Кафе «Пельмешка»', sign: '🥟 КАФЕ «ПЕЛЬМЕШКА»', bg: '#6d4c41', fg: '#ffe0b2', door: 0x6d4c41 },
   { id: 'bar', name: 'Бар «Рюмочная»', sign: '🍺 РЮМОЧНАЯ', bg: '#4a148c', fg: '#ffd54f', door: 0x311b92 },
   { id: 'store', name: 'Универсам', sign: '🛍 УНИВЕРСАМ', bg: '#c62828', fg: '#fff', door: 0xb71c1c },
+  { id: 'flowers', name: 'Цветы 24', sign: '🌷 ЦВЕТЫ 24', bg: '#ad1457', fg: '#fff', door: 0x880e4f },
+  { id: 'phone', name: 'Салон связи', sign: '📱 САЛОН СВЯЗИ', bg: '#1565c0', fg: '#fff', door: 0x0d47a1 },
+  { id: 'pawn', name: 'Ломбард «Золотой»', sign: '💍 ЛОМБАРД', bg: '#212121', fg: '#ffd54f', door: 0x212121 },
+  { id: 'barber', name: 'Барбершоп «Борода»', sign: '✂ БАРБЕРШОП', bg: '#3e2723', fg: '#ffcc80', door: 0x3e2723 },
+  { id: 'bakery', name: 'Пекарня', sign: '🥐 ПЕКАРНЯ', bg: '#ffb300', fg: '#3e2723', door: 0x6d4c41 },
 ];
 function addSign(d, text, bg, fg, w = 10, y = 5.2) {
   const key = text + bg + fg; const mat = _signCache[key] || (_signCache[key] = new THREE.MeshBasicMaterial({ map: signTex(text, bg, fg) }));
@@ -525,20 +531,34 @@ function addSign(d, text, bg, fg, w = 10, y = 5.2) {
 }
 const DOORI = [];
 function doorMesh(d, col = 0x5d4037) { DOORI.push([d, col]); }
-// all entrances are drawn with three instanced meshes: door, lit glass, concrete lintel
+// v10: entrances use photo textures — metal door of a panel house / glass door of a shop, a canopy and a lamp above
+const doorShopMat = new THREE.MeshLambertMaterial({ map: TX('door_shop.jpg', 1, true), emissiveMap: TX('door_shop.jpg', 1, true), emissive: 0xffffff, emissiveIntensity: 0 });
+const doorHouseMat = new THREE.MeshLambertMaterial({ map: TX('door_house.jpg', 1, true) });
+const canopyMat = new THREE.MeshLambertMaterial({ map: TX('canopy.jpg', 1, true), color: 0xcfcfcf });
+const doorLampMat = new THREE.MeshBasicMaterial({ color: 0x555555 });
+function setEmis(m, v) { m.emissiveIntensity = v; const s = stdCache.get(m); if (s) s.emissiveIntensity = v; }
+nightListeners.push(n => { setEmis(doorShopMat, n * .55); doorLampMat.color.setRGB(.33 + n * .67, .33 + n * .6, .33 + n * .4); });
 function buildDoorMeshes() {
-  const n = DOORI.length, mk = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, n); m.castShadow = false; m.receiveShadow = true; city.add(m); return m; };
-  const dm = mk(new THREE.BoxGeometry(2.2, 3, .1), new THREE.MeshLambertMaterial({ color: 0xffffff })), gm = mk(new THREE.PlaneGeometry(1.5, 1.9), doorGlowMat), fm = mk(new THREE.BoxGeometry(2.6, .3, .3), concreteMat);
-  const q = new THREE.Quaternion(), up = V3(0, 1, 0), one = V3(1, 1, 1), M = new THREE.Matrix4(), C = new THREE.Color();
-  DOORI.forEach(([d, col], i) => {
-    q.setFromAxisAngle(up, Math.atan2(d.nx, d.nz));
-    M.compose(V3(d.x - d.nx * .86, 1.72, d.z - d.nz * .86), q, one); dm.setMatrixAt(i, M); dm.setColorAt(i, C.setHex(col));
-    M.compose(V3(d.x - d.nx * .8, 1.85, d.z - d.nz * .8), q, one); gm.setMatrixAt(i, M);
-    M.compose(V3(d.x - d.nx * .8, 3.4, d.z - d.nz * .8), q, one); fm.setMatrixAt(i, M);
+  const shopD = DOORI.filter(([d]) => d.kind === 'shop'), houseD = DOORI.filter(([d]) => d.kind !== 'shop'), n = DOORI.length;
+  const mk = (geo, mat, k) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, k)); m.count = k; m.castShadow = false; m.receiveShadow = true; city.add(m); return m; };
+  const dg = new THREE.BoxGeometry(2.2, 3, .1);
+  const sm = mk(dg, doorShopMat, shopD.length), hm = mk(dg, doorHouseMat, houseD.length);
+  const cm = mk(new THREE.BoxGeometry(2.9, .14, 1.35), canopyMat, n), lm = mk(new THREE.BoxGeometry(.32, .2, .14), doorLampMat, n);
+  cm.castShadow = true;
+  const q = new THREE.Quaternion(), qc = new THREE.Quaternion(), up = V3(1, 0, 0), yax = V3(0, 1, 0), one = V3(1, 1, 1), M = new THREE.Matrix4(), C = new THREE.Color(), W = new THREE.Color(1, 1, 1);
+  const put = (mesh, list) => list.forEach(([d, col], i) => {
+    q.setFromAxisAngle(yax, Math.atan2(d.nx, d.nz));
+    M.compose(V3(d.x - d.nx * .86, 1.62, d.z - d.nz * .86), q, one); mesh.setMatrixAt(i, M);
+    mesh.setColorAt(i, d.kind === 'shop' ? W : C.setHex(col).lerp(W, .6));
+  });
+  put(sm, shopD); put(hm, houseD);
+  DOORI.forEach(([d], i) => {
+    q.setFromAxisAngle(yax, Math.atan2(d.nx, d.nz)); qc.setFromAxisAngle(up, .1); qc.premultiply(q);
+    M.compose(V3(d.x - d.nx * .2, 3.45, d.z - d.nz * .2), qc, one); cm.setMatrixAt(i, M);
+    M.compose(V3(d.x - d.nx * .78, 3.22, d.z - d.nz * .78), q, one); lm.setMatrixAt(i, M);
   });
 }
 const _signCache = {};
-const doorGlowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(.78, .64, .38) });
 const parkB = new GeoBatch(), pathB = new GeoBatch();
 for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) {
   const X0 = blockMin(bx), Z0 = blockMin(bz), X1 = X0 + BLK, Z1 = Z0 + BLK;
@@ -612,7 +632,8 @@ for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) {
     else h = Math.round(clamp(rand(3, 17) - nearCenter * 1.6 + (lots.length == 1 ? 3 : 0), 2, 16)) * 3.5;
     if (gangZone(X0, Z0)) h = Math.min(h, 17.5);
     const pal = sp === 'police' ? 4 : sp === 'hospital' ? 7 : gangZone(X0, Z0) ? pick([2, 4, 8]) : h > 35 ? pick([6, 2, 4, 7]) : irand(0, PALETTES.length - 1);
-    const shopFloor = !sp && h >= 10 && nearCenter < 4 && Math.random() < .6;
+    const shopFloor = !sp && h >= 7 && Math.random() < (nearCenter < 3.5 ? .92 : .65);
+    LOTS.push({ x0, x1, z0, z1, h, sides, bx, bz, sp });
     building(x0, x1, z0, z1, h, pal, shopFloor);
     if (sp === 'guns') { const d = facadeDoor(x0, x1, z0, z1, side, 'shop', 'Пушки у Палыча', { shop: 'guns' }); doorMesh(d); addSign(d, '🔫 ПУШКИ У ПАЛЫЧА', '#212121', '#ff5252'); POI.guns = d; }
     else if (sp === 'shaurma') { const d = facadeDoor(x0, x1, z0, z1, side, 'shop', 'Шаурма у Ашота', { shop: 'food' }); doorMesh(d); addSign(d, '🌯 ШАУРМА У АШОТА', '#ffeb3b', '#bf360c'); POI.shaurma = d; }
@@ -621,8 +642,21 @@ for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) {
     else if (sp === 'police') { const d = facadeDoor(x0, x1, z0, z1, side, 'police', 'Полиция'); doorMesh(d, 0x1a237e); addSign(d, 'ПОЛИЦИЯ', '#0d47a1', '#fff'); POI.police = d; }
     else if (sp === 'hospital') { const d = facadeDoor(x0, x1, z0, z1, side, 'hospital', 'Больница'); doorMesh(d, 0xeeeeee); addSign(d, '✚ БОЛЬНИЦА', '#fff', '#d32f2f'); POI.hospital = d; }
     else if (sp === 'taxi') { const d = facadeDoor(x0, x1, z0, z1, side, 'none', 'Таксопарк'); doorMesh(d, 0xfdd835); addSign(d, '🚕 ТАКСОПАРК', '#fdd835', '#111'); POI.taxi = d; }
-    else if (shopFloor && Math.random() < .75) { const k = pick(SHOPK); const d = facadeDoor(x0, x1, z0, z1, side, 'shop', k.name, { shop: k.id }); doorMesh(d, k.door); addSign(d, k.sign, k.bg, k.fg, 8, 4.3); }
-    else { const d = facadeDoor(x0, x1, z0, z1, side, 'house', 'Подъезд', { stash: true }); doorMesh(d, pick([0x5d4037, 0x37474f, 0x1b5e20, 0x4e342e])); }
+    else if (shopFloor) {
+      // v10: 1-3 shops per building, each with its own sign; the rest of the shop floor gets decorative signs
+      const sl = sides.slice().sort(() => Math.random() - .5), F = { x0, x1, z0, z1, sides, doors: [] };
+      const nS = Math.min(sl.length + 1, irand(1, 3));
+      for (let i = 0; i < nS; i++) {
+        const sd = sl[i % sl.length], len = sd === 'N' || sd === 'S' ? x1 - x0 : z1 - z0, off = i >= sl.length ? .3 : nS > 1 && len > 22 ? rand(-.28, .28) : 0;
+        if (i >= sl.length && len < 26) break;
+        const k = pick(SHOPK); const d = facadeDoor(x0, x1, z0, z1, sd, 'shop', k.name, { shop: k.id }, off); doorMesh(d, k.door); d.sign = SHOPK.indexOf(k); F.doors.push(d);
+      }
+      SHOPFAC.push(F);
+    }
+    else {
+      const len = side === 'N' || side === 'S' ? x1 - x0 : z1 - z0, offs = len > 30 ? [-.27, .27] : [0], col = pick([0x5d4037, 0x37474f, 0x1b5e20, 0x4e342e, 0x546e7a]);
+      for (const o of offs) { const d = facadeDoor(x0, x1, z0, z1, side, 'house', 'Подъезд', { stash: true }, o); doorMesh(d, col); }
+    }
   });
 }
 buildDoorMeshes();
@@ -929,7 +963,7 @@ function makeMarker(col = 0xffd54a, r = 1.6) {
   scene.add(m); return m;
 }
 // floating entrance icons: a small pool of sprites follows the nearest doors
-const DOOR_ICON = { house: ['🚪', 'ПОДЪЕЗД', '#9ccc65'], mansion: ['🏰', 'ДОМОЙ', '#ffd54a'], police: ['🚓', 'ПОЛИЦИЯ', '#64b5f6'], hospital: ['✚', 'БОЛЬНИЦА', '#ef5350'], guns: ['🔫', 'ОРУЖИЕ', '#ff5252'], food: ['🌯', 'ШАУРМА', '#ffeb3b'], cars: ['🚗', 'АВТОСАЛОН', '#90caf9'], clothes: ['👕', 'ОДЕЖДА', '#f48fb1'], store: ['🛒', 'МАГАЗИН', '#66bb6a'], pharm: ['💊', 'АПТЕКА', '#a5d6a7'], cafe: ['🥟', 'КАФЕ', '#ffcc80'], bar: ['🍺', 'БАР', '#ce93d8'] };
+const DOOR_ICON = { house: ['🚪', 'ПОДЪЕЗД', '#9ccc65'], mansion: ['🏰', 'ДОМОЙ', '#ffd54a'], police: ['🚓', 'ПОЛИЦИЯ', '#64b5f6'], hospital: ['✚', 'БОЛЬНИЦА', '#ef5350'], guns: ['🔫', 'ОРУЖИЕ', '#ff5252'], food: ['🌯', 'ШАУРМА', '#ffeb3b'], cars: ['🚗', 'АВТОСАЛОН', '#90caf9'], clothes: ['👕', 'ОДЕЖДА', '#f48fb1'], store: ['🛒', 'МАГАЗИН', '#66bb6a'], pharm: ['💊', 'АПТЕКА', '#a5d6a7'], cafe: ['🥟', 'КАФЕ', '#ffcc80'], bar: ['🍺', 'БАР', '#ce93d8'], flowers: ['🌷', 'ЦВЕТЫ', '#f48fb1'], phone: ['📱', 'СВЯЗЬ', '#64b5f6'], pawn: ['💍', 'ЛОМБАРД', '#ffd54f'], barber: ['✂️', 'БАРБЕР', '#bcaaa4'], bakery: ['🥐', 'ПЕКАРНЯ', '#ffcc80'] };
 const _iconTex = {};
 function doorIconTex(k) {
   if (_iconTex[k]) return _iconTex[k];
@@ -956,7 +990,7 @@ function updDoorIcons(dt, hide) {
     const d = sp.userData.d; sp.visible = !!d && !hide && !P.inside;
     if (!sp.visible) continue;
     const dd = Math.hypot(d.x - cx, d.z - cz), k = clamp(1.2 - dd / 45, .35, 1);
-    sp.position.set(d.x - d.nx * .5, 4.15 + Math.sin(GT.t * 2.2 + d.id) * .12, d.z - d.nz * .5); sp.material.opacity = k; sp.scale.set(1.5 * (dd < 6 ? 1.15 : 1), 1.25 * (dd < 6 ? 1.15 : 1), 1);
+    sp.position.set(d.x + d.nx * .2, 2.45 + Math.sin(GT.t * 2.2 + d.id) * .1, d.z + d.nz * .2); sp.material.opacity = k; sp.scale.set(1.5 * (dd < 6 ? 1.15 : 1), 1.25 * (dd < 6 ? 1.15 : 1), 1);
   }
 }
 
@@ -2171,7 +2205,13 @@ function updPlayerFoot(dt) {
   if (sprint && mag > .3) sp = (S.energy > 0 ? 11 : 9) * mag;
   if (P.getupT > 0) { P.getupT -= dt; sp = 0; if (P.getupT <= 0) h.anim.mode = 'idle'; }
   if (P.drunkT > 0) { P.drunkT -= dt; sp *= .8; }
-  if (sp > .1) {
+  if (P.auto) { // v10: scripted walk (doors, GTA-SA style): controls are ignored meanwhile
+    const A2 = P.auto, dx = A2.x - P.x, dz = A2.z - P.z, dd = Math.hypot(dx, dz); A2.t -= dt; input.fire = false; P.jumpBuf = 0; input.jump = false;
+    sp = dd > .12 ? Math.min(A2.sp, dd / Math.max(dt, .001)) : 0;
+    if (sp > .1) { const a = Math.atan2(dx, dz); P.x += Math.sin(a) * sp * dt; P.z += Math.cos(a) * sp * dt; P.yaw += angDiff(P.yaw, a) * Math.min(1, dt * 10); }
+    if (A2.cam != null) camYaw += angDiff(camYaw, A2.cam) * Math.min(1, dt * 4);
+    if (A2.t <= 0) { P.auto = null; if (A2.done) A2.done(); }
+  } else if (sp > .1) {
     const a = camYaw - Math.atan2(mx, -mz) + (P.drunkT > 0 ? Math.sin(GT.t * 1.4) * .55 : 0);
     P.x += Math.sin(a) * sp * dt; P.z += Math.cos(a) * sp * dt;
     if (P.aimT <= 0) P.yaw += angDiff(P.yaw, a) * Math.min(1, dt * 12);
@@ -2876,7 +2916,7 @@ function updPlayerCar(dt) {
   P.x = c.x; P.z = c.z; P.y = c.y; P.speed = speedOf(c);
   const vF = fwdSpeed(c);
   if (AC) { const gear = Math.min(5, Math.floor(Math.abs(vF) / 11)); const rpm = (Math.abs(vF) - gear * 11) / 11; setLoop('engine', .06 + c.thr * .03, 50 + rpm * 70 + gear * 12 + (c.thr > 0 ? 10 : 0)); setLoop('engine2', .03, 25 + rpm * 35 + gear * 6); setLoop('skid', c.skid && c.ground ? .12 : 0); }
-  if (camDragT <= 0) { const back = vF < -2; camYaw += angDiff(camYaw, back ? c.yaw : c.yaw + c.w * .25) * Math.min(1, dt * 2.6); }
+  if (camDragT <= 0 && !c.tumble) { const back = vF < -2; camYaw += angDiff(camYaw, back ? c.yaw : c.yaw + c.w * .25) * Math.min(1, dt * 2.6); }
   if (hornT > 0) { hornT -= dt; for (const o of chars) if (!o.dead && o.kind === 'ped' && Math.hypot(o.x - c.x, o.z - c.z) < 8 && o.state === 'walk' && Math.random() < .5) { o.threat = { x: c.x, z: c.z }; o.state = 'flee'; } }
   // the player sits in the car
   const h = P.h; h.visible = true; h.anim.mode = 'sit'; h.anim.steer = c.steer; h.anim.aim = P.aimT > 0 ? 1 : 0; h.anim.weapon = S.cur; P.aimT -= dt; animate(h, dt);
@@ -3036,7 +3076,7 @@ function buildInterior(d) {
   const X = 3000 + d.id * 70, Z = 3000;
   const grp = new THREE.Group(); scene.add(grp);
   const floorMat = kind === 'house' ? pbr('wood', { rep: 1, rough: .55 }) : pbr('tiles', { rep: 1, rough: .25, color: kind === 'mansion' ? 0xffffff : 0xdfe6ea });
-  const wallCol = kind === 'mansion' ? 0xfff8e1 : kind === 'shop' ? ({ guns: 0x546e7a, food: 0xfff176, cars: 0xe3f2fd, clothes: 0xf8bbd0, store: 0xe8f5e9, pharm: 0xfafafa, cafe: 0xffe0b2, bar: 0x4527a0 })[d.shop] : kind === 'police' ? 0xbbdefb : kind === 'hospital' ? 0xe0f2f1 : pick([0xd7ccc8, 0xc5e1a5, 0xb3e5fc, 0xffe0b2, 0xe1bee7]);
+  const wallCol = kind === 'mansion' ? 0xfff8e1 : kind === 'shop' ? ({ guns: 0x546e7a, food: 0xfff176, cars: 0xe3f2fd, clothes: 0xf8bbd0, store: 0xe8f5e9, pharm: 0xfafafa, cafe: 0xffe0b2, bar: 0x4527a0, flowers: 0xfce4ec, phone: 0xeceff1, pawn: 0xfff8e1, barber: 0x3e2723, bakery: 0xffecb3 })[d.shop] : kind === 'police' ? 0xbbdefb : kind === 'hospital' ? 0xe0f2f1 : pick([0xd7ccc8, 0xc5e1a5, 0xb3e5fc, 0xffe0b2, 0xe1bee7]);
   const flg = new THREE.PlaneGeometry(W, D); { const uv = flg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * W / 4, uv.getY(i) * D / 4); } const fl = new THREE.Mesh(flg, floorMat); fl.rotation.x = -Math.PI / 2; fl.position.set(X, 0, Z); fl.receiveShadow = true; grp.add(fl);
   const ce = new THREE.Mesh(new THREE.PlaneGeometry(W, D), lam(0xfafafa)); ce.rotation.x = Math.PI / 2; ce.position.set(X, H, Z); grp.add(ce);
   const wall = (x0, x1, z0, z1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, H, z1 - z0), lam(wallCol)); m.position.set((x0 + x1) / 2, H / 2, (z0 + z1) / 2); m.receiveShadow = true; grp.add(m); addBox(x0, x1, z0, z1, 99); };
@@ -3073,7 +3113,7 @@ function buildInterior(d) {
     fpart(cnt, rboxGeo(.45, .3, .4, .04), fmat('plain', 0x37474f), 2, 1.25, 0); fpart(cnt, new THREE.BoxGeometry(.4, .25, .02), new THREE.MeshBasicMaterial({ color: 0x4caf50 }), 2, 1.5, -.1);
     cnt.userData.size = [W - 6, .9]; placeF(grp, cnt, X, Z, 0, -D / 2 + 3, 0);
     const clerk = makeHuman({ shirt: d.shop === 'guns' ? 0x33691e : d.shop === 'food' ? 0xffffff : 0x1565c0, rand: true, apron: d.shop === 'food' }); clerk.root.position.set(X, 0, Z - D / 2 + 1.8); npcs.push(clerk);
-    const goods = d.shop === 'food' || d.shop === 'store' || d.shop === 'pharm' ? 'food' : d.shop === 'guns' || d.shop === 'bar' ? 'guns' : 'books';
+    const goods = d.shop === 'food' || d.shop === 'store' || d.shop === 'pharm' || d.shop === 'bakery' || d.shop === 'flowers' ? 'food' : d.shop === 'guns' || d.shop === 'bar' ? 'guns' : 'books';
     for (let i = 0; i < 4; i++) placeF(grp, fShelf(2.4, 2.4, goods), X, Z, -W / 2 + 2 + i * 3.6, -D / 2 + .35, 0);
     if (d.shop === 'food') { for (let i = 0; i < 2; i++) { const fr = new THREE.Group(); fpart(fr, rboxGeo(1.2, 2, .7, .03), fmat('gloss', 0xeceff1), 0, 1, 0); const gl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.7), new THREE.MeshBasicMaterial({ color: 0xb3e5fc, transparent: true, opacity: .55 })); gl.position.set(0, 1.05, .36); fr.add(gl); for (let k = 0; k < 12; k++) fpart(fr, new THREE.CylinderGeometry(.04, .04, .25, 6), fmat('plain', pick([0xd32f2f, 0x43a047, 0xffb300, 0x1565c0])), -.4 + (k % 6) * .16, .5 + Math.floor(k / 6) * .55, .1); fr.userData.size = [1.2, .7]; placeF(grp, fr, X, Z, -W / 2 + .4, 1 + i * 1.4, Math.PI / 2); } }
     for (let i = 0; i < 2; i++) placeF(grp, fShelf(2.6, 1.4, goods), X, Z, -2 + i * 4, 2.2, 0);
@@ -3121,17 +3161,42 @@ function buildInterior(d) {
 let fadeBusy = false;
 function fade(fn) { if (fadeBusy) return; fadeBusy = true; $('#fade').style.opacity = 1; setTimeout(() => { fn(); $('#fade').style.opacity = 0; fadeBusy = false; }, 380); }
 function setIndoor(on) { indoorSky = on; setTimeout(() => updEnv(0, true), 0); sky.visible = !on; for (const c of clouds) c.visible = !on; if (on) { scene.fog.near = 20; scene.fog.far = 60; scene.fog.color.setHex(0x111111); scene.background = new THREE.Color(0x111111); } else scene.background = null; }
+// v10: GTA-SA style doors — walk up, fade to black, place name in the corner, walk in
+let doorAnim = false;
+function areaTitle(t) {
+  const el = $('#areaT'); if (!el) return; el.textContent = t; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  clearTimeout(areaTitle.tm); areaTitle.tm = setTimeout(() => el.classList.remove('on'), 3000);
+}
+function streetOf(d) {
+  const i = clamp(Math.round(((d.nz ? d.z : d.x) + HALF) / PITCH), 0, 8);
+  return (d.nz ? STREETS_X : STREETS_Z)[i] + ', Кривозаводск';
+}
+function doorSeq(walkTo, swap, walkIn) {
+  if (doorAnim || fadeBusy) return; doorAnim = fadeBusy = true; sfx('door');
+  P.auto = { ...walkTo, t: .75 };
+  setTimeout(() => { $('#fade').style.opacity = 1; }, 380);
+  setTimeout(() => {
+    swap(); camSnap = true; P.vy = 0;
+    P.auto = { ...(typeof walkIn === 'function' ? walkIn() : walkIn), t: 1.15 };
+    setTimeout(() => { $('#fade').style.opacity = 0; }, 120);
+    setTimeout(() => { doorAnim = fadeBusy = false; }, 1200);
+  }, 900);
+}
 function enterInterior(d) {
-  sfx('door');
-  fade(() => {
+  const ry = Math.atan2(-d.nx, -d.nz);
+  doorSeq({ x: d.x - d.nx * .3, z: d.z - d.nz * .3, sp: 3, cam: ry }, () => {
     const I = interiors[d.id] || buildInterior(d);
-    P.inside = I; P.x = I.X; P.z = I.Z + I.D / 2 - 2; P.y = 0; P.yaw = Math.PI; camYaw = Math.PI; camPitch = .2; setIndoor(true);
+    P.inside = I; P.x = I.X; P.z = I.Z + I.D / 2 - .7; P.y = 0; P.yaw = Math.PI; camYaw = Math.PI; camPitch = .22; setIndoor(true);
+    areaTitle(d.name || 'Подъезд');
     if (d.kind === 'mansion' && missionHook.enterMansion) missionHook.enterMansion();
-  });
+  }, () => ({ x: P.inside.X, z: P.inside.Z + P.inside.D / 2 - 3, sp: 2.6, cam: Math.PI }));
 }
 function leaveInterior() {
-  const d = P.inside.door; sfx('door');
-  fade(() => { P.inside = null; P.x = d.x + d.nx * 1.2; P.z = d.z + d.nz * 1.2; P.y = groundY(P.x, P.z); P.yaw = Math.atan2(d.nx, d.nz); camYaw = P.yaw; setIndoor(false); });
+  const I = P.inside, d = I.door, oy = Math.atan2(d.nx, d.nz);
+  doorSeq({ x: I.X, z: I.Z + I.D / 2 - .5, sp: 3, cam: 0 }, () => {
+    P.inside = null; P.x = d.x - d.nx * .35; P.z = d.z - d.nz * .35; P.y = groundY(P.x, P.z); P.yaw = oy; camYaw = Math.atan2(-d.nx, -d.nz) + .55; camPitch = .2; setIndoor(false); // camera on the street, watching him walk out
+    areaTitle(streetOf(d));
+  }, { x: d.x + d.nx * 1.8, z: d.z + d.nz * 1.8, sp: 2.6 });
 }
 let streamCd = 0;
 function doStream() {
@@ -3173,7 +3238,7 @@ function openShop(kind) {
       ['🌯🌯 Шаурма XXL', '180 ₽', buy(180, () => { S.hp = 100; toast('Ты съел шаурму размером с Гелик. HP полное', 'good', 1600); })],
       ['⚡ «Мелстрой Энерджи»', '80 ₽', buy(80, () => { S.energy = 60; toast('Бежишь быстрее 60 секунд', 'good', 1500); })],
       ['Уйти', '', () => { }]]);
-  } else if (kind === 'store' || kind === 'pharm' || kind === 'cafe' || kind === 'bar') {
+  } else if (['store', 'pharm', 'cafe', 'bar', 'flowers', 'phone', 'pawn', 'barber', 'bakery'].includes(kind)) {
     const H = (price, hp, msg) => buy(price, () => { S.hp = Math.min(100, S.hp + hp); toast(msg + ` +${hp} HP`, 'good', 1300); updHud(); openShop(kind); });
     const D = (price, t, msg) => buy(price, () => { P.drunkT = (P.drunkT || 0) + t; if (P.drunkT > 20) ach('drunk'); S.hp = Math.min(100, S.hp + 10); hype(t / 6, 'fan'); toast(msg, 'good', 1800); });
     const menus = {
@@ -3181,6 +3246,11 @@ function openShop(kind) {
       pharm: ['Аптека', 'Фармацевт: «Рецепт есть?»', [['🩹 Бинт', '80 ₽', H(80, 25, 'Перевязался.')], ['🧰 Аптечка', '250 ₽', H(250, 60, 'Подлечился.')], ['💊 Витамины', '120 ₽', buy(120, () => { S.energy = 40; toast('Витамины! Бодрость 40 секунд', 'good', 1500); })], ['🦺 Бронежилет «Аптечный»', '1 800 ₽', buy(1800, () => { S.armor = 100; updHud(); toast('Броня 100', 'good'); })]]],
       cafe: ['Кафе «Пельмешка»', 'Официантка: «Вам как обычно?»', [['☕ Чай с лимоном', '40 ₽', H(40, 10, 'Согрелся.')], ['🥟 Пельмени со сметаной', '120 ₽', H(120, 45, 'Объедение.')], ['🍲 Борщ', '150 ₽', H(150, 100, 'Борщ — сила.')]]],
       bar: ['Рюмочная', 'Бармен: «Тебе как всегда, Мелстрой?»', [['🍺 Пиво', '100 ₽', D(100, 35, '🍺 Хорошо пошло')], ['🥃 «Кривозаводская»', '250 ₽', D(250, 80, '🥃 Ух… мир качается')], ['🥂 Тост за стрим', '500 ₽', buy(500, () => { hype(15, 'fan'); chatMsg('ЗА СТРИМ!!! 🥂', 'hot'); P.drunkT = (P.drunkT || 0) + 30; })]]],
+      flowers: ['Цветы 24', 'Продавщица: «Для девушки или для мамы?»', [['🌹 Роза', '150 ₽', buy(150, () => { hype(4, 'fan'); toast('🌹 Подарил розу первой встречной. Чат: «ДЖЕНТЛЬМЕН»', 'good', 1800); })], ['💐 Букет', '900 ₽', buy(900, () => { hype(8, 'fan'); S.subs += 60; toast('💐 Букет в кадре: +60 подписчиков', 'good', 1800); })], ['🌷 Охапка тюльпанов', '2 500 ₽', buy(2500, () => { hype(18, 'fan'); S.subs += 300; chatMsg('ТЮЛЬПАНЫ ДЛЯ ЧАТА 🌷🌷🌷', 'hot'); })]]],
+      phone: ['Салон связи', 'Консультант: «Вам айфон или тоже айфон?»', [['🔋 Повербанк', '1 500 ₽', buy(1500, () => { streamCd = 0; toast('🔋 Заряд 100% — можно сразу стримить', 'good', 1800); })], ['🎧 Наушники', '3 000 ₽', buy(3000, () => { hype(6, 'fan'); toast('🎧 Звук на стриме стал лучше', 'good', 1500); })], ['📱 Новый айфон', '120 000 ₽', buy(120000, () => { S.subs += 2500; hype(30, 'fan'); chatMsg('АЙФОН ЗА 120К?? ЖИРНО 📱', 'hot'); })]]],
+      pawn: ['Ломбард «Золотой»', 'Оценщик: «Цепь — китай, но возьму»', [['💍 Сдать цепь', '+3 000 ₽', () => { if (S.pawnDay === S.day) return toast('Оценщик: «Ты сегодня уже сдавал. Завтра приходи»', 'bad', 1800); S.pawnDay = S.day; S.money += 3000; sfx('cash'); updHud(); save(); toast('💍 +3 000 ₽. Чат: «ПРОДАЛ ЦЕПЬ НА СТРИМЕ»', 'good', 1800); }], ['⌚ Выкупить часы', '15 000 ₽', buy(15000, () => { hype(12, 'fan'); toast('⌚ Часы «почти как настоящие»', 'good', 1600); })]]],
+      barber: ['Барбершоп «Борода»', 'Мастер: «Как в прошлый раз — под Мелстроя?»', [['✂️ Стрижка', '800 ₽', buy(800, () => { hype(6, 'fan'); toast('✂️ Свежая стрижка. Чат: «КРАСАВЧИК»', 'good', 1600); })], ['🧔 Борода', '600 ₽', buy(600, () => { hype(4, 'fan'); toast('🧔 Борода как у викинга', 'good', 1500); })]]],
+      bakery: ['Пекарня', 'Пекарь: «Только из печи!»', [['🥐 Пирожок', '40 ₽', H(40, 15, 'С капустой.')], ['🍩 Пончик', '60 ₽', H(60, 20, 'Сладко.')], ['🎂 Торт', '900 ₽', H(900, 100, 'Целый торт в одно лицо.')]]],
     };
     const [t, sub, items] = menus[kind]; items.push(['Уйти', '', () => { }]); showMenu(t, sub, items);
   } else if (kind === 'cars') {
@@ -3435,7 +3505,7 @@ function updAction() {
 /* =================== CAMERA =================== */
 const camPos = V3(), camTgt = V3(); let shakeT = 0;
 function camBlocked(x, z, y) { const b = pointBlocked(x, z, y); return b && b.tag !== 'pole' && b.tag !== 'tree' && (b.maxx - b.minx) > 1.3 && (b.maxz - b.minz) > 1.3 ? b : null; }
-let titleA = 0;
+let titleA = 0, camLast = null, camSnap = false, camFy = 0;
 function updCamera(dt) {
   if (window.__camO) { const o = window.__camO; camera.position.set(o[0], o[1], o[2]); camera.lookAt(o[3], o[4], o[5]); return; }
   if (!playing) { const Y = POI.yolka || POI.park; titleA += dt * .06; camera.position.set(Y.x + Math.sin(titleA) * 48, 16 + Math.sin(titleA * .7) * 4, Y.z + Math.cos(titleA) * 48); camera.lookAt(Y.x, 7, Y.z); return; }
@@ -3444,6 +3514,11 @@ function updCamera(dt) {
   const inCar = !!P.car;
   let tx = P.x, ty = P.y + 1.6, tz = P.z;
   if (P.downT > 0 && P.h.rd) { const p = P.h.rd.pts[2].p; tx = p.x; ty = p.y + .6; tz = p.z; }
+  // v10: teleport (interior, respawn, taxi…) → snap instead of flying the camera through the city
+  const jump = !camLast || Math.hypot(tx - camLast.x, tz - camLast.z) > 8 || camSnap; camSnap = false;
+  if (!camLast) camLast = V3(); camLast.set(tx, ty, tz);
+  // ragdoll body bounces: smooth the focus height a bit
+  camFy = jump || !(P.downT > 0) ? ty : lerp(camFy, ty, Math.min(1, dt * 7)); ty = camFy;
   if (inCar) ty = P.car.y + 1.9;
   const sp = inCar ? speedOf(P.car) : 0;
   const dist = inCar ? 7.5 + P.car.T.L * .4 + sp * .06 : P.inside ? 4 : (P.aimT > 0 && S.cur !== 'fist' ? 4.2 : 5.2);
@@ -3452,16 +3527,24 @@ function updCamera(dt) {
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
   const side = !inCar && P.aimT > 0 ? .6 : 0; tx += -Math.cos(camYaw) * side * -1 * 0 + Math.cos(camYaw) * side * -1; tz += Math.sin(camYaw) * side;
   let d = dist;
-  for (let s = 1; s <= 12; s++) { const t = dist * s / 12; const cx = tx - fx * t * Math.cos(pitch), cz = tz - fz * t * Math.cos(pitch), cy = ty + t * Math.sin(pitch); if (camBlocked(cx, cz, cy) || camBlocked(cx + .25, cz + .25, cy) || camBlocked(cx - .25, cz - .25, cy)) { d = Math.max(1.6, t - .6); break; } }
-  camDist = lerp(camDist || d, d, d < camDist ? 1 : Math.min(1, dt * 3));
+  const I = P.inside, inB = (x, z) => !I || (Math.abs(x - I.X) < I.W / 2 - .35 && Math.abs(z - I.Z) < I.D / 2 - .35);
+  const blk = (x, z, y) => !inB(x, z) || camBlocked(x, z, y);
+  for (let s = 1; s <= 14; s++) { const t = dist * s / 14; const cx = tx - fx * t * Math.cos(pitch), cz = tz - fz * t * Math.cos(pitch), cy = ty + t * Math.sin(pitch); if (blk(cx, cz, cy) || blk(cx + .3, cz + .3, cy) || blk(cx - .3, cz - .3, cy) || blk(cx + .3, cz - .3, cy) || blk(cx - .3, cz + .3, cy)) { d = Math.max(.9, t - .55); break; } }
+  camDist = jump ? d : lerp(camDist || d, d, d < camDist ? 1 : Math.min(1, dt * 3));
   let py = ty + camDist * Math.sin(pitch);
-  const px = tx - fx * camDist * Math.cos(pitch), pz = tz - fz * camDist * Math.cos(pitch);
+  let px = tx - fx * camDist * Math.cos(pitch), pz = tz - fz * camDist * Math.cos(pitch);
+  if (blk(px, pz, py)) { px = tx - fx * .4; pz = tz - fz * .4; py = ty + 1.3; } // jammed into a corner: look from above the head
   if (!inCar && !P.inside) py += clamp((3.4 - camDist) / 1.8, 0, 1) * 1.6; // pushed against a wall: rise over the shoulder
   if (P.inside) py = Math.min(py, 3.7);
   py = Math.max(py, groundY(px, pz) + .35);
   camPos.set(px, py, pz);
   if (shakeT > 0) { shakeT -= dt; camPos.x += rand(-.3, .3) * shakeT; camPos.y += rand(-.3, .3) * shakeT; }
-  camera.position.lerp(camPos, Math.min(1, dt * (inCar ? 12 : 18)));
+  if (jump) camera.position.copy(camPos);
+  else {
+    camera.position.lerp(camPos, Math.min(1, dt * (inCar ? 12 : 18)));
+    // the smoothed position may cut a wall corner while turning: never leave it inside geometry
+    const cp = camera.position; if (blk(cp.x, cp.z, cp.y) || cp.y < groundY(cp.x, cp.z) + .25) cp.copy(camPos);
+  }
   camTgt.set(tx + fx * 2, ty + .1 - (pitch - .26) * 1.2, tz + fz * 2);
   camera.lookAt(camTgt);
   if (P.drunkT > 0) { const k = Math.min(1, P.drunkT / 10); camera.rotateZ(Math.sin(GT.t * 1.1) * .09 * k); camera.position.y += Math.sin(GT.t * .8) * .25 * k; if (P.car) P.car.steer += Math.sin(GT.t * 1.3) * .25 * k; P.drunkT -= P.car ? dt : 0; }
@@ -3977,7 +4060,7 @@ async function csEnd(keepActors = false) {
   if (!CS.skip) { $('#fade').style.opacity = .85; setTimeout(() => { $('#fade').style.opacity = 0; }, 260); }
   subEl.classList.remove('on'); document.body.classList.remove('cine'); CS.on = false; CS.cam = null; CS.skip = false; csLight.intensity = 0;
   if (!keepActors) clearActors();
-  P.h.anim.mode = 'idle'; camYaw = P.car ? P.car.yaw : P.yaw; camPitch = .26; camDist = 0;
+  P.h.anim.mode = 'idle'; camYaw = P.car ? P.car.yaw : P.yaw; camPitch = .26; camDist = 0; camSnap = true;
 }
 $('#skip').addEventListener('pointerdown', e => { e.stopPropagation(); if (CS.on) { CS.skip = true; sfx('click'); } });
 function cam(px, py, pz, lx, ly, lz, dur = 0) { CS.lastCamT = GT.t; CS.cam = { p0: CS.pos.clone(), p1: V3(px, py, pz), l0: CS.look.clone(), l1: V3(lx, ly, lz), t0: GT.t, dur: CS.skip ? 0 : dur }; return dur && !CS.skip ? wait(dur) : Promise.resolve(); }
@@ -5248,8 +5331,152 @@ function useKiosk(k) {
   showMenu(k.t, 'Продавщица: «Чего желаете?»', [...items, ['Уйти', '', () => { }]]);
 }
 function updPart1(dt) { updCritters(dt); updGrandpa(dt); updAch(dt); updMinibus(dt); }
+/* =================== v10: BIG CITY — signs atlas, street plates, roof signs, skyline =================== */
+// every sign in the city lives in one canvas atlas and one merged mesh (one draw call)
+const DECOR = [
+  ['ПРОДУКТЫ', '#2e7d32', '#fff'], ['ОПТИКА', '#0277bd', '#fff'], ['ЦВЕТЫ', '#c2185b', '#fff'], ['РЕМОНТ ОБУВИ', '#5d4037', '#ffe0b2'],
+  ['КЛЮЧИ • ЗАМКИ', '#37474f', '#ffeb3b'], ['ФОТО НА ДОКУМЕНТЫ', '#fff', '#c62828'], ['ЗООМАГАЗИН', '#ff8f00', '#fff'], ['СТРОЙМАТЕРИАЛЫ', '#455a64', '#fff'],
+  ['ПАРИКМАХЕРСКАЯ', '#6a1b9a', '#fff'], ['СУШИ • РОЛЛЫ', '#212121', '#ff5252'], ['ХОЗТОВАРЫ', '#f9a825', '#212121'], ['КАНЦТОВАРЫ', '#1565c0', '#fff'],
+  ['ШАВЕРМА 24', '#ffeb3b', '#b71c1c'], ['МЯСО • КОЛБАСЫ', '#b71c1c', '#fff'], ['СТОЛОВАЯ №5', '#fff3e0', '#4e342e'], ['РЕМОНТ ТЕЛЕФОНОВ', '#00838f', '#fff'],
+  ['ДЕТСКИЙ МИР', '#ffca28', '#d81b60'], ['СЕКОНД-ХЕНД', '#7cb342', '#fff'], ['МЕБЕЛЬ', '#6d4c41', '#fff'], ['ЧАЙ • КОФЕ', '#3e2723', '#ffcc80'],
+  ['БЫТОВАЯ ХИМИЯ', '#039be5', '#fff'], ['ИГРОВОЙ КЛУБ', '#311b92', '#00e5ff'], ['ТАТУ САЛОН', '#000', '#e53935'], ['ПЕЧАТЬ • КСЕРОКС', '#eceff1', '#263238'],
+  ['ПИВО РАЗЛИВНОЕ', '#ff6f00', '#fff'], ['ДОНЕРНАЯ', '#d84315', '#fff'], ['ОВОЩИ • ФРУКТЫ', '#558b2f', '#fffde7'], ['ЮВЕЛИРКА', '#1a237e', '#ffd54f'],
+];
+const ROOFS = [['МЕЛСТРОЙ БАНК', '#0d47a1', '#ffd54f'], ['КРИВОЗАВОДСК', '#b71c1c', '#fff'], ['КАЗИНО «ВУЛКАН»?', '#000', '#ff1744'], ['ГЕЛИК — ЭТО МЕЧТА', '#212121', '#ffeb3b'],
+  ['СЛАВА ТРУДУ', '#c62828', '#ffeb3b'], ['ДОНАТЬ МЕЛСТРОЮ', '#4a148c', '#fff'], ['ТЦ «ГАЛАКТИКА»', '#00695c', '#fff'], ['МЕЛСТРОЙ ТВ', '#e65100', '#fff']];
+const STREETS_X = ['ул. Ленина', 'ул. Мелстроя', 'ул. Гагарина', 'ул. Мира', 'ул. Заводская', 'ул. Садовая', 'ул. Донатная', 'ул. Шаурмичная', 'ул. Кирова'];
+const STREETS_Z = ['пр. Стримеров', 'ул. Советская', 'ул. Пушкина', 'ул. Лесная', 'ул. Гоши', 'ул. Рулетки', 'ул. Космонавтов', 'ул. Пельменная', 'ул. Северная'];
+const ATL = { cols: 4, rows: 16, cells: [], idx: {} };
+function atlasCell(key) { return ATL.idx[key]; }
+function buildSignAtlas() {
+  const S2 = QUAL === 'low' ? .5 : 1, W = 2048 * S2, H = 2048 * S2, cw = W / ATL.cols, ch = H / ATL.rows;
+  const list = [];
+  SHOPK.forEach((k, i) => list.push(['shop' + i, k.sign, k.bg, k.fg, 'sign']));
+  DECOR.forEach((k, i) => list.push(['dec' + i, k[0], k[1], k[2], 'sign']));
+  ROOFS.forEach((k, i) => list.push(['roof' + i, k[0], k[1], k[2], 'roof']));
+  STREETS_X.forEach((n, i) => list.push(['sx' + i, n, '#1e4fa3', '#fff', 'plate']));
+  STREETS_Z.forEach((n, i) => list.push(['sz' + i, n, '#1e4fa3', '#fff', 'plate']));
+  const tex = canvasTex(W, H, g => {
+    list.forEach(([key, text, bg, fg, kind], i) => {
+      const c = i % ATL.cols, r = Math.floor(i / ATL.cols), x = c * cw, y = r * ch;
+      g.save(); g.beginPath(); g.rect(x, y, cw, ch); g.clip();
+      if (kind === 'roof') { g.fillStyle = '#111'; g.fillRect(x, y, cw, ch); }
+      else { const gr = g.createLinearGradient(0, y, 0, y + ch); gr.addColorStop(0, bg); gr.addColorStop(1, sgShade(bg, -.18)); g.fillStyle = gr; g.fillRect(x, y, cw, ch); }
+      g.strokeStyle = kind === 'plate' ? '#fff' : sgShade(bg, -.35); g.lineWidth = 6 * S2; g.strokeRect(x + 5 * S2, y + 5 * S2, cw - 10 * S2, ch - 10 * S2);
+      let fs = (kind === 'plate' ? 64 : 76) * S2; g.font = `900 ${fs}px Russo, Rubik, sans-serif`;
+      while (g.measureText(text).width > cw - 40 * S2 && fs > 14) { fs -= 3; g.font = `900 ${fs}px Russo, Rubik, sans-serif`; }
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      if (kind === 'roof') { g.shadowColor = fg; g.shadowBlur = 18 * S2; }
+      g.fillStyle = fg; g.fillText(text, x + cw / 2, y + ch / 2 + 3 * S2);
+      g.restore();
+      ATL.idx[key] = [c / ATL.cols + .002, 1 - (r + 1) / ATL.rows + .002, (c + 1) / ATL.cols - .002, 1 - r / ATL.rows - .002];
+    });
+  }, false);
+  tex.anisotropy = isMobile ? 4 : 8; tex.generateMipmaps = true;
+  return tex;
+}
+function sgShade(hex, k) { const c = new THREE.Color(hex); return '#' + (k < 0 ? c.multiplyScalar(1 + k) : c.lerp(new THREE.Color(1, 1, 1), k)).getHexString(); }
+// a quad facing normal (nx,nz) centred at (x,y,z)
+function signQuad(B, key, x, y, z, nx, nz, w, h, flip = false) {
+  const uv = atlasCell(key); if (!uv) return;
+  const rx = nz * w / 2, rz = -nx * w / 2, hh = h / 2;
+  const [u0, v0, u1, v1] = uv, U = flip ? [[u1, v0], [u0, v0], [u0, v1], [u1, v1]] : [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+  B.quad([x - rx, y - hh, z - rz], [x + rx, y - hh, z + rz], [x + rx, y + hh, z + rz], [x - rx, y + hh, z - rz], [nx, 0, nz], U);
+}
+function sideFrame(L, sd) {
+  const cx = (L.x0 + L.x1) / 2, cz = (L.z0 + L.z1) / 2;
+  if (sd === 'N') return { x: cx, z: L.z0, nx: 0, nz: -1, len: L.x1 - L.x0 };
+  if (sd === 'S') return { x: cx, z: L.z1, nx: 0, nz: 1, len: L.x1 - L.x0 };
+  if (sd === 'W') return { x: L.x0, z: cz, nx: -1, nz: 0, len: L.z1 - L.z0 };
+  return { x: L.x1, z: cz, nx: 1, nz: 0, len: L.z1 - L.z0 };
+}
+const citySigns = { mesh: null, mat: null, count: 0 };
+function initCitySigns() {
+  const tex = buildSignAtlas(), B = new GeoBatch(), frame = new GeoBatch(); let n = 0;
+  const mat = new THREE.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .05 });
+  nightListeners.push(v => setEmis(mat, .05 + v * .85));
+  for (const F of SHOPFAC) {
+    for (const sd of F.sides) {
+      const f = sideFrame(F, sd), rx = f.nz, rz = -f.nx, ds = F.doors.filter(d => d.nx === f.nx && d.nz === f.nz);
+      // shop door signs
+      for (const d of ds) { signQuad(B, 'shop' + d.sign, d.x - d.nx * .74, 4.3, d.z - d.nz * .74, f.nx, f.nz, 7, 1.75); n++; }
+      // decorative signs along the rest of the shop floor
+      const seg = 8.5, k = Math.floor((f.len - 3) / seg);
+      for (let i = 0; i < k; i++) {
+        const t = -f.len / 2 + 1.5 + seg * (i + .5), x = f.x + rx * t, z = f.z + rz * t;
+        if (ds.some(d => Math.hypot(d.x - x - f.nx * .9, d.z - z - f.nz * .9) < 6.2)) continue;
+        if (Math.random() < .2) continue;
+        const di = irand(0, DECOR.length - 1);
+        signQuad(B, 'dec' + di, x + f.nx * .1, 4.15, z + f.nz * .1, f.nx, f.nz, rand(5, 6.8), 1.35); n++;
+        // sometimes a blade sign sticking out of the wall above
+        if (Math.random() < .3) {
+          const bx = x + f.nx * 1.05 + rx * 3, bz = z + f.nz * 1.05 + rz * 3, k2 = 'dec' + irand(0, DECOR.length - 1);
+          signQuad(B, k2, bx, 5.6, bz, rx, rz, 1.8, .45); signQuad(B, k2, bx, 5.6, bz, -rx, -rz, 1.8, .45); n += 2;
+          const ax = x + rx * 3, az = z + rz * 3, ax1 = ax + f.nx * 1.95, az1 = az + f.nz * 1.95;
+          frame.box(Math.min(ax, ax1) - .03, Math.max(ax, ax1) + .03, 5.86, 5.92, Math.min(az, az1) - .03, Math.max(az, az1) + .03);
+        }
+      }
+    }
+  }
+  // street name plates on block corners + big roof signs on tall buildings
+  let roofN = 0;
+  for (const L of LOTS) {
+    for (const sd of L.sides) {
+      const f = sideFrame(L, sd), rx = f.nz, rz = -f.nx;
+      const road = sd === 'N' ? L.bz : sd === 'S' ? L.bz + 1 : sd === 'W' ? L.bx : L.bx + 1;
+      const key = (sd === 'N' || sd === 'S' ? 'sx' : 'sz') + Math.min(road, 8);
+      const t = f.len / 2 - 1.2, x = f.x + rx * t + f.nx * .06, z = f.z + rz * t + f.nz * .06;
+      signQuad(B, key, x, 3.1, z, f.nx, f.nz, 1.9, .48); n++;
+    }
+    if (L.h >= 28 && !L.sp && roofN < 14 && Math.random() < .45) {
+      const sd = pick(L.sides), f = sideFrame(L, sd), w = Math.min(f.len - 4, 18), key = 'roof' + irand(0, ROOFS.length - 1), y = L.h + 2.6;
+      const x = f.x - f.nx * 1.2, z = f.z - f.nz * 1.2;
+      signQuad(B, key, x, y, z, f.nx, f.nz, w, w / 4); signQuad(B, key, x - f.nx * .05, y, z - f.nz * .05, -f.nx, -f.nz, w, w / 4); n += 2; roofN++;
+      const rx = f.nz, rz = -f.nx;
+      for (const s of [-.4, 0, .4]) { const px = x + rx * w * s, pz = z + rz * w * s; frame.box(px - .08, px + .08, L.h, y - w / 8, pz - .08, pz + .08); }
+    }
+  }
+  const m = B.mesh(mat, false); m.castShadow = false; m.receiveShadow = false; city.add(m);
+  city.add(frame.mesh(new THREE.MeshLambertMaterial({ color: 0x37474f })));
+  citySigns.mesh = m; citySigns.mat = mat; citySigns.count = n;
+}
+
+/* ---------- distant skyline: the city goes on beyond the map ---------- */
+const skyline = { g: null };
+function initSkyline() {
+  const B = new GeoBatch(), T = new GeoBatch(), cols = [];
+  const ring = (r0, r1, n, hmin, hmax, shade) => {
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2 + rand(-.02, .02), r = rand(r0, r1), w = rand(24, 55), d = rand(14, 28), h = rand(hmin, hmax);
+      const x = Math.sin(a) * r, z = Math.cos(a) * r;
+      const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2, v0 = B.p.length / 3;
+      B.boxSides(x0, x1, 0, h, z0, z1, 16, 14); B.top(x0, x1, h, z0, z1);
+      for (let k = v0; k < B.p.length / 3; k++) cols.push(shade, shade, shade);
+      if (Math.random() < .25) { const cx = x + rand(-5, 5), cz = z + rand(-5, 5); const k0 = B.p.length / 3; B.box(cx - 1.2, cx + 1.2, h, h + rand(4, 9), cz - 1.2, cz + 1.2); for (let k = k0; k < B.p.length / 3; k++) cols.push(shade, shade, shade); }
+    }
+  };
+  ring(620, 680, 60, 30, 85, .74);
+  ring(710, 790, 48, 50, 135, .86);
+  // power-plant chimneys and a TV tower: landmarks on the horizon
+  const tall = (x, z, r, h, s) => { const k0 = B.p.length / 3; B.box(x - r, x + r, 0, h, z - r, z + r); for (let k = k0; k < B.p.length / 3; k++) cols.push(s, s, s); };
+  tall(690, -170, 5, 150, .8); tall(705, -140, 5, 150, .8); tall(-500, 470, 4, 220, .8); tall(-500, 470, 12, 16, .8);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(B.uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); g.setIndex(B.idx);
+  const sil = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+  const win = new THREE.MeshBasicMaterial({ map: TX('facade2_e.jpg', 1, true), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const ms = new THREE.Mesh(g, sil), mw = new THREE.Mesh(g, win); ms.renderOrder = -5; mw.renderOrder = -4;
+  ms.frustumCulled = mw.frustumCulled = false; ms.matrixAutoUpdate = mw.matrixAutoUpdate = false;
+  // red aviation lights on the tall ones
+  const red = new THREE.MeshBasicMaterial({ color: 0xff2020, fog: false });
+  for (const [x, z, h] of [[690, -170, 151], [705, -140, 151], [-500, 470, 221]]) { const l = new THREE.Mesh(new THREE.SphereGeometry(2, 6, 4), red); l.position.set(x, h, z); scene.add(l); }
+  scene.add(ms, mw); skyline.g = [ms, mw];
+  // silhouette = fog colour slightly darker; windows light up at night
+  nightListeners.push(n => { sil.color.copy(scene.fog.color).multiplyScalar(.92); win.opacity = Math.min(1, n * 1.2) * .9; ms.visible = mw.visible = !P.inside; });
+  sky.renderOrder = -10; camera.far = 1300; camera.updateProjectionMatrix();
+}
 /* =================== START =================== */
-storyPOI(); initDoorMarkers(); initRoadStuff(); initProps(); initLampPools(); initPickups(); initWinter(); initBirds(); initLife2(); initGarage(); initEvents(); initRace(); initBusStops(); initCityStuff(); initCritters();
+storyPOI(); initDoorMarkers(); initRoadStuff(); initProps(); initLampPools(); initPickups(); initWinter(); initBirds(); initLife2(); initGarage(); initEvents(); initRace(); initBusStops(); initCityStuff(); initCritters(); initCitySigns(); initSkyline();
 upgradeMats(city);
 buildPlayerModel();
 function enterInteriorNow(d) { const I = interiors[d.id] || buildInterior(d); P.inside = I; P.x = I.X; P.z = I.Z + 2; P.yaw = Math.PI; camYaw = Math.PI; setIndoor(true); }
@@ -5282,4 +5509,4 @@ $('#tSet').onclick = () => titleSettings();
   let ti = 0; const tipEl = $('#tTip'); setInterval(() => { if ($('#title').style.display === 'none') return; ti = (ti + 1) % TIPS.length; tipEl.textContent = TIPS[ti]; }, 4500);
   $('#tSave').textContent = S.story > 0 ? `Сохранение: миссия ${Math.min(S.story + 1, MISSIONS.length)}/${MISSIONS.length} · ₽ ${fmt(S.money)}` : 'Новая игра'; }
 $('#reset').onclick = () => { if (confirm('Стереть сохранение и начать заново?')) { localStorage.removeItem('gm2save'); location.reload(); } };
-window.__gm = { critters, STOPS, mini, startMinibus, ACHS, offerBribe, scene, RACE, startRace, nearRaceStart, garageMenu, setNeon, ROADWORK, job2, startCourier, startJanitor, hitPanels, dent, EV: { evCrash, evFight, evCopChase, evBabki, evDrunkSanta }, SCENES, get amb() { return amb; }, cycleWeapon, GPS, openBigMap, closeBigMap, GARAGE, makeCar, groundY, unflipCar, startTumble, get camera() { return camera; }, P, S, cars, chars, props, doors, POI, TOD, step, renderFrame, enterCar, exitCar, enterInterior, leaveInterior, spawnChar, spawnTraffic, addWanted, input, explosion, knockPlayer, humans, get FPS() { return FPS; }, get mission() { return RT.run; }, runMission, CS, RT, MISSIONS, get kidHits() { return kidHits; }, set kidHits(v) { kidHits = v; }, get heli() { return heli; }, setCam(y, p) { camYaw = y; camPitch = p; }, render() { for (let i = 0; i < 40; i++) updCamera(.05); renderFrame(0); }, get playing() { return playing; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; } };
+window.__gm = { camBlocked, setCamYaw: v => { camYaw = v; }, SHOPFAC, citySigns, skyline, doorAnim: () => doorAnim, critters, STOPS, mini, startMinibus, ACHS, offerBribe, scene, RACE, startRace, nearRaceStart, garageMenu, setNeon, ROADWORK, job2, startCourier, startJanitor, hitPanels, dent, EV: { evCrash, evFight, evCopChase, evBabki, evDrunkSanta }, SCENES, get amb() { return amb; }, cycleWeapon, GPS, openBigMap, closeBigMap, GARAGE, makeCar, groundY, unflipCar, startTumble, get camera() { return camera; }, P, S, cars, chars, props, doors, POI, TOD, step, renderFrame, enterCar, exitCar, enterInterior, leaveInterior, spawnChar, spawnTraffic, addWanted, input, explosion, knockPlayer, humans, get FPS() { return FPS; }, get mission() { return RT.run; }, runMission, CS, RT, MISSIONS, get kidHits() { return kidHits; }, set kidHits(v) { kidHits = v; }, get heli() { return heli; }, setCam(y, p) { camYaw = y; camPitch = p; }, render() { for (let i = 0; i < 40; i++) updCamera(.05); renderFrame(0); }, get playing() { return playing; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; } };

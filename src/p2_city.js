@@ -113,19 +113,25 @@ function building(x0, x1, z0, z1, h, pal, shopFloor) {
   addBox(x0, x1, z0, z1, h);
 }
 function addDoor(x, z, nx, nz, kind, name, extra = {}) { const d = { x, z, nx, nz, kind, name, id: doors.length, ...extra }; doors.push(d); return d; }
-function facadeDoor(x0, x1, z0, z1, side, kind, name, extra) {
-  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+function facadeDoor(x0, x1, z0, z1, side, kind, name, extra, off = 0) {
+  const cx = (x0 + x1) / 2 + off * (x1 - x0), cz = (z0 + z1) / 2 + off * (z1 - z0);
   if (side === 'N') return addDoor(cx, z0 - .9, 0, -1, kind, name, extra);
   if (side === 'S') return addDoor(cx, z1 + .9, 0, 1, kind, name, extra);
   if (side === 'W') return addDoor(x0 - .9, cz, -1, 0, kind, name, extra);
   return addDoor(x1 + .9, cz, 1, 0, kind, name, extra);
 }
+const SHOPFAC = [], LOTS = []; // v10: shop-floor facades (signs) and all lots (street plates, roof signs)
 const SHOPK = [
   { id: 'store', name: 'Продукты 24', sign: '🛒 ПРОДУКТЫ 24', bg: '#2e7d32', fg: '#fff', door: 0x1b5e20 },
   { id: 'pharm', name: 'Аптека', sign: '✚ АПТЕКА', bg: '#ffffff', fg: '#2e7d32', door: 0xe0f2f1 },
   { id: 'cafe', name: 'Кафе «Пельмешка»', sign: '🥟 КАФЕ «ПЕЛЬМЕШКА»', bg: '#6d4c41', fg: '#ffe0b2', door: 0x6d4c41 },
   { id: 'bar', name: 'Бар «Рюмочная»', sign: '🍺 РЮМОЧНАЯ', bg: '#4a148c', fg: '#ffd54f', door: 0x311b92 },
   { id: 'store', name: 'Универсам', sign: '🛍 УНИВЕРСАМ', bg: '#c62828', fg: '#fff', door: 0xb71c1c },
+  { id: 'flowers', name: 'Цветы 24', sign: '🌷 ЦВЕТЫ 24', bg: '#ad1457', fg: '#fff', door: 0x880e4f },
+  { id: 'phone', name: 'Салон связи', sign: '📱 САЛОН СВЯЗИ', bg: '#1565c0', fg: '#fff', door: 0x0d47a1 },
+  { id: 'pawn', name: 'Ломбард «Золотой»', sign: '💍 ЛОМБАРД', bg: '#212121', fg: '#ffd54f', door: 0x212121 },
+  { id: 'barber', name: 'Барбершоп «Борода»', sign: '✂ БАРБЕРШОП', bg: '#3e2723', fg: '#ffcc80', door: 0x3e2723 },
+  { id: 'bakery', name: 'Пекарня', sign: '🥐 ПЕКАРНЯ', bg: '#ffb300', fg: '#3e2723', door: 0x6d4c41 },
 ];
 function addSign(d, text, bg, fg, w = 10, y = 5.2) {
   const key = text + bg + fg; const mat = _signCache[key] || (_signCache[key] = new THREE.MeshBasicMaterial({ map: signTex(text, bg, fg) }));
@@ -135,20 +141,34 @@ function addSign(d, text, bg, fg, w = 10, y = 5.2) {
 }
 const DOORI = [];
 function doorMesh(d, col = 0x5d4037) { DOORI.push([d, col]); }
-// all entrances are drawn with three instanced meshes: door, lit glass, concrete lintel
+// v10: entrances use photo textures — metal door of a panel house / glass door of a shop, a canopy and a lamp above
+const doorShopMat = new THREE.MeshLambertMaterial({ map: TX('door_shop.jpg', 1, true), emissiveMap: TX('door_shop.jpg', 1, true), emissive: 0xffffff, emissiveIntensity: 0 });
+const doorHouseMat = new THREE.MeshLambertMaterial({ map: TX('door_house.jpg', 1, true) });
+const canopyMat = new THREE.MeshLambertMaterial({ map: TX('canopy.jpg', 1, true), color: 0xcfcfcf });
+const doorLampMat = new THREE.MeshBasicMaterial({ color: 0x555555 });
+function setEmis(m, v) { m.emissiveIntensity = v; const s = stdCache.get(m); if (s) s.emissiveIntensity = v; }
+nightListeners.push(n => { setEmis(doorShopMat, n * .55); doorLampMat.color.setRGB(.33 + n * .67, .33 + n * .6, .33 + n * .4); });
 function buildDoorMeshes() {
-  const n = DOORI.length, mk = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, n); m.castShadow = false; m.receiveShadow = true; city.add(m); return m; };
-  const dm = mk(new THREE.BoxGeometry(2.2, 3, .1), new THREE.MeshLambertMaterial({ color: 0xffffff })), gm = mk(new THREE.PlaneGeometry(1.5, 1.9), doorGlowMat), fm = mk(new THREE.BoxGeometry(2.6, .3, .3), concreteMat);
-  const q = new THREE.Quaternion(), up = V3(0, 1, 0), one = V3(1, 1, 1), M = new THREE.Matrix4(), C = new THREE.Color();
-  DOORI.forEach(([d, col], i) => {
-    q.setFromAxisAngle(up, Math.atan2(d.nx, d.nz));
-    M.compose(V3(d.x - d.nx * .86, 1.72, d.z - d.nz * .86), q, one); dm.setMatrixAt(i, M); dm.setColorAt(i, C.setHex(col));
-    M.compose(V3(d.x - d.nx * .8, 1.85, d.z - d.nz * .8), q, one); gm.setMatrixAt(i, M);
-    M.compose(V3(d.x - d.nx * .8, 3.4, d.z - d.nz * .8), q, one); fm.setMatrixAt(i, M);
+  const shopD = DOORI.filter(([d]) => d.kind === 'shop'), houseD = DOORI.filter(([d]) => d.kind !== 'shop'), n = DOORI.length;
+  const mk = (geo, mat, k) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, k)); m.count = k; m.castShadow = false; m.receiveShadow = true; city.add(m); return m; };
+  const dg = new THREE.BoxGeometry(2.2, 3, .1);
+  const sm = mk(dg, doorShopMat, shopD.length), hm = mk(dg, doorHouseMat, houseD.length);
+  const cm = mk(new THREE.BoxGeometry(2.9, .14, 1.35), canopyMat, n), lm = mk(new THREE.BoxGeometry(.32, .2, .14), doorLampMat, n);
+  cm.castShadow = true;
+  const q = new THREE.Quaternion(), qc = new THREE.Quaternion(), up = V3(1, 0, 0), yax = V3(0, 1, 0), one = V3(1, 1, 1), M = new THREE.Matrix4(), C = new THREE.Color(), W = new THREE.Color(1, 1, 1);
+  const put = (mesh, list) => list.forEach(([d, col], i) => {
+    q.setFromAxisAngle(yax, Math.atan2(d.nx, d.nz));
+    M.compose(V3(d.x - d.nx * .86, 1.62, d.z - d.nz * .86), q, one); mesh.setMatrixAt(i, M);
+    mesh.setColorAt(i, d.kind === 'shop' ? W : C.setHex(col).lerp(W, .6));
+  });
+  put(sm, shopD); put(hm, houseD);
+  DOORI.forEach(([d], i) => {
+    q.setFromAxisAngle(yax, Math.atan2(d.nx, d.nz)); qc.setFromAxisAngle(up, .1); qc.premultiply(q);
+    M.compose(V3(d.x - d.nx * .2, 3.45, d.z - d.nz * .2), qc, one); cm.setMatrixAt(i, M);
+    M.compose(V3(d.x - d.nx * .78, 3.22, d.z - d.nz * .78), q, one); lm.setMatrixAt(i, M);
   });
 }
 const _signCache = {};
-const doorGlowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(.78, .64, .38) });
 const parkB = new GeoBatch(), pathB = new GeoBatch();
 for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) {
   const X0 = blockMin(bx), Z0 = blockMin(bz), X1 = X0 + BLK, Z1 = Z0 + BLK;
@@ -222,7 +242,8 @@ for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) {
     else h = Math.round(clamp(rand(3, 17) - nearCenter * 1.6 + (lots.length == 1 ? 3 : 0), 2, 16)) * 3.5;
     if (gangZone(X0, Z0)) h = Math.min(h, 17.5);
     const pal = sp === 'police' ? 4 : sp === 'hospital' ? 7 : gangZone(X0, Z0) ? pick([2, 4, 8]) : h > 35 ? pick([6, 2, 4, 7]) : irand(0, PALETTES.length - 1);
-    const shopFloor = !sp && h >= 10 && nearCenter < 4 && Math.random() < .6;
+    const shopFloor = !sp && h >= 7 && Math.random() < (nearCenter < 3.5 ? .92 : .65);
+    LOTS.push({ x0, x1, z0, z1, h, sides, bx, bz, sp });
     building(x0, x1, z0, z1, h, pal, shopFloor);
     if (sp === 'guns') { const d = facadeDoor(x0, x1, z0, z1, side, 'shop', 'Пушки у Палыча', { shop: 'guns' }); doorMesh(d); addSign(d, '🔫 ПУШКИ У ПАЛЫЧА', '#212121', '#ff5252'); POI.guns = d; }
     else if (sp === 'shaurma') { const d = facadeDoor(x0, x1, z0, z1, side, 'shop', 'Шаурма у Ашота', { shop: 'food' }); doorMesh(d); addSign(d, '🌯 ШАУРМА У АШОТА', '#ffeb3b', '#bf360c'); POI.shaurma = d; }
@@ -231,8 +252,21 @@ for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) {
     else if (sp === 'police') { const d = facadeDoor(x0, x1, z0, z1, side, 'police', 'Полиция'); doorMesh(d, 0x1a237e); addSign(d, 'ПОЛИЦИЯ', '#0d47a1', '#fff'); POI.police = d; }
     else if (sp === 'hospital') { const d = facadeDoor(x0, x1, z0, z1, side, 'hospital', 'Больница'); doorMesh(d, 0xeeeeee); addSign(d, '✚ БОЛЬНИЦА', '#fff', '#d32f2f'); POI.hospital = d; }
     else if (sp === 'taxi') { const d = facadeDoor(x0, x1, z0, z1, side, 'none', 'Таксопарк'); doorMesh(d, 0xfdd835); addSign(d, '🚕 ТАКСОПАРК', '#fdd835', '#111'); POI.taxi = d; }
-    else if (shopFloor && Math.random() < .75) { const k = pick(SHOPK); const d = facadeDoor(x0, x1, z0, z1, side, 'shop', k.name, { shop: k.id }); doorMesh(d, k.door); addSign(d, k.sign, k.bg, k.fg, 8, 4.3); }
-    else { const d = facadeDoor(x0, x1, z0, z1, side, 'house', 'Подъезд', { stash: true }); doorMesh(d, pick([0x5d4037, 0x37474f, 0x1b5e20, 0x4e342e])); }
+    else if (shopFloor) {
+      // v10: 1-3 shops per building, each with its own sign; the rest of the shop floor gets decorative signs
+      const sl = sides.slice().sort(() => Math.random() - .5), F = { x0, x1, z0, z1, sides, doors: [] };
+      const nS = Math.min(sl.length + 1, irand(1, 3));
+      for (let i = 0; i < nS; i++) {
+        const sd = sl[i % sl.length], len = sd === 'N' || sd === 'S' ? x1 - x0 : z1 - z0, off = i >= sl.length ? .3 : nS > 1 && len > 22 ? rand(-.28, .28) : 0;
+        if (i >= sl.length && len < 26) break;
+        const k = pick(SHOPK); const d = facadeDoor(x0, x1, z0, z1, sd, 'shop', k.name, { shop: k.id }, off); doorMesh(d, k.door); d.sign = SHOPK.indexOf(k); F.doors.push(d);
+      }
+      SHOPFAC.push(F);
+    }
+    else {
+      const len = side === 'N' || side === 'S' ? x1 - x0 : z1 - z0, offs = len > 30 ? [-.27, .27] : [0], col = pick([0x5d4037, 0x37474f, 0x1b5e20, 0x4e342e, 0x546e7a]);
+      for (const o of offs) { const d = facadeDoor(x0, x1, z0, z1, side, 'house', 'Подъезд', { stash: true }, o); doorMesh(d, col); }
+    }
   });
 }
 buildDoorMeshes();

@@ -164,7 +164,7 @@ function makeMarker(col = 0xffd54a, r = 1.6) {
   scene.add(m); return m;
 }
 // floating entrance icons: a small pool of sprites follows the nearest doors
-const DOOR_ICON = { house: ['🚪', 'ПОДЪЕЗД', '#9ccc65'], mansion: ['🏰', 'ДОМОЙ', '#ffd54a'], police: ['🚓', 'ПОЛИЦИЯ', '#64b5f6'], hospital: ['✚', 'БОЛЬНИЦА', '#ef5350'], guns: ['🔫', 'ОРУЖИЕ', '#ff5252'], food: ['🌯', 'ШАУРМА', '#ffeb3b'], cars: ['🚗', 'АВТОСАЛОН', '#90caf9'], clothes: ['👕', 'ОДЕЖДА', '#f48fb1'], store: ['🛒', 'МАГАЗИН', '#66bb6a'], pharm: ['💊', 'АПТЕКА', '#a5d6a7'], cafe: ['🥟', 'КАФЕ', '#ffcc80'], bar: ['🍺', 'БАР', '#ce93d8'] };
+const DOOR_ICON = { house: ['🚪', 'ПОДЪЕЗД', '#9ccc65'], mansion: ['🏰', 'ДОМОЙ', '#ffd54a'], police: ['🚓', 'ПОЛИЦИЯ', '#64b5f6'], hospital: ['✚', 'БОЛЬНИЦА', '#ef5350'], guns: ['🔫', 'ОРУЖИЕ', '#ff5252'], food: ['🌯', 'ШАУРМА', '#ffeb3b'], cars: ['🚗', 'АВТОСАЛОН', '#90caf9'], clothes: ['👕', 'ОДЕЖДА', '#f48fb1'], store: ['🛒', 'МАГАЗИН', '#66bb6a'], pharm: ['💊', 'АПТЕКА', '#a5d6a7'], cafe: ['🥟', 'КАФЕ', '#ffcc80'], bar: ['🍺', 'БАР', '#ce93d8'], flowers: ['🌷', 'ЦВЕТЫ', '#f48fb1'], phone: ['📱', 'СВЯЗЬ', '#64b5f6'], pawn: ['💍', 'ЛОМБАРД', '#ffd54f'], barber: ['✂️', 'БАРБЕР', '#bcaaa4'], bakery: ['🥐', 'ПЕКАРНЯ', '#ffcc80'] };
 const _iconTex = {};
 function doorIconTex(k) {
   if (_iconTex[k]) return _iconTex[k];
@@ -191,7 +191,7 @@ function updDoorIcons(dt, hide) {
     const d = sp.userData.d; sp.visible = !!d && !hide && !P.inside;
     if (!sp.visible) continue;
     const dd = Math.hypot(d.x - cx, d.z - cz), k = clamp(1.2 - dd / 45, .35, 1);
-    sp.position.set(d.x - d.nx * .5, 4.15 + Math.sin(GT.t * 2.2 + d.id) * .12, d.z - d.nz * .5); sp.material.opacity = k; sp.scale.set(1.5 * (dd < 6 ? 1.15 : 1), 1.25 * (dd < 6 ? 1.15 : 1), 1);
+    sp.position.set(d.x + d.nx * .2, 2.45 + Math.sin(GT.t * 2.2 + d.id) * .1, d.z + d.nz * .2); sp.material.opacity = k; sp.scale.set(1.5 * (dd < 6 ? 1.15 : 1), 1.25 * (dd < 6 ? 1.15 : 1), 1);
   }
 }
 

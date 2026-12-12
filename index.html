@@ -20,7 +20,7 @@
 <link rel="icon" href="icon-192.png">
 <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
 <link rel="modulepreload" href="three.module.min.js">
-<link rel="modulepreload" href="game.js?v=9">
+<link rel="modulepreload" href="game.js?v=10">
 <style>
 @font-face{font-family:Rubik;font-weight:700;src:url(rubik-cyrillic-700-normal.woff2) format('woff2');unicode-range:U+0400-04FF;font-display:swap}
 @font-face{font-family:Rubik;font-weight:700;src:url(rubik-latin-700-normal.woff2) format('woff2');font-display:swap}
@@ -115,6 +115,8 @@ body.car #speedo{display:block}
 #flash{position:fixed;inset:0;background:radial-gradient(circle,transparent 40%,rgba(200,0,0,.7));opacity:0;pointer-events:none;transition:opacity .3s}
 #splat{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .5s;background:radial-gradient(circle at var(--x,40%) var(--y,40%),rgba(255,255,255,.95) 0,rgba(240,246,255,.9) 9%,rgba(255,255,255,0) 22%);background-repeat:no-repeat}
 #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .45s}
+#areaT{position:fixed;right:6vw;bottom:24vh;z-index:40;pointer-events:none;font:italic 900 clamp(26px,6vw,58px) Russo,Rubik,sans-serif;color:#fff;letter-spacing:.02em;-webkit-text-stroke:2px #000;text-shadow:3px 3px 0 #000,0 0 14px rgba(0,0,0,.6);opacity:0;transform:translateX(30px);transition:opacity .6s,transform .6s;text-align:right;max-width:80vw}
+#areaT.on{opacity:1;transform:none}
 #lb:before,#lb:after{content:'';position:fixed;left:0;right:0;height:0;background:#000;transition:height .5s;z-index:5}
 #lb:before{top:0}#lb:after{bottom:0}
 body.cine #lb:before,body.cine #lb:after{height:11vh}
@@ -247,7 +249,7 @@ body.pc.playing.unlocked #lockHint{display:block}body.pc.cine #lockHint{display:
 <div id="lb"></div>
 <div id="sub" class="glass"></div>
 <div id="skip" class="glass">Пропустить ▶▶</div>
-<div id="fade"></div>
+<div id="fade"></div><div id="areaT"></div>
 <div id="menu"></div>
 <div id="call" class="glass"><img src="hero.jpg" alt="" style="display:none"><div class="av">М</div><div><div class="who">📞</div><div class="txt"></div><button>Ответить</button></div></div>
 <div class="scr" id="title">
@@ -268,7 +270,7 @@ body.pc.playing.unlocked #lockHint{display:block}body.pc.cine #lockHint{display:
 <div id="pz"></div>
 <div class="scr" id="dead"><h1>ПОТРАЧЕНО</h1><p id="deadTxt"></p></div>
 <div class="scr" id="credits"><div class="roll"><h1>GRAND OF MELSTROY 2</h1>Зимнее обновление<br><br><b>Мелстрой</b> — ты<br><b>Бабушка Зина</b> — лучшая бабушка Кривозаводска<br><b>Ашот</b> — шаурма с душой<br><b>Дед Мороз Валера</b> — самый настоящий<br><b>Маша и дети «Солнышка»</b> — снайперы снежками<br><b>Капитан Петров</b> — не наглей<br><b>Продюсер Саня</b> — это был контент<br><br>Спасибо, что играешь!<br>Чат, донаты, Кривозаводск — с Новым годом! 🎆<br><br><br>Нажми, чтобы продолжить</div></div>
-<script type="module" src="game.js?v=9"></script>
+<script type="module" src="game.js?v=10"></script>
 <script>if('serviceWorker' in navigator && location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>

@@ -130,7 +130,13 @@ function updPlayerFoot(dt) {
   if (sprint && mag > .3) sp = (S.energy > 0 ? 11 : 9) * mag;
   if (P.getupT > 0) { P.getupT -= dt; sp = 0; if (P.getupT <= 0) h.anim.mode = 'idle'; }
   if (P.drunkT > 0) { P.drunkT -= dt; sp *= .8; }
-  if (sp > .1) {
+  if (P.auto) { // v10: scripted walk (doors, GTA-SA style): controls are ignored meanwhile
+    const A2 = P.auto, dx = A2.x - P.x, dz = A2.z - P.z, dd = Math.hypot(dx, dz); A2.t -= dt; input.fire = false; P.jumpBuf = 0; input.jump = false;
+    sp = dd > .12 ? Math.min(A2.sp, dd / Math.max(dt, .001)) : 0;
+    if (sp > .1) { const a = Math.atan2(dx, dz); P.x += Math.sin(a) * sp * dt; P.z += Math.cos(a) * sp * dt; P.yaw += angDiff(P.yaw, a) * Math.min(1, dt * 10); }
+    if (A2.cam != null) camYaw += angDiff(camYaw, A2.cam) * Math.min(1, dt * 4);
+    if (A2.t <= 0) { P.auto = null; if (A2.done) A2.done(); }
+  } else if (sp > .1) {
     const a = camYaw - Math.atan2(mx, -mz) + (P.drunkT > 0 ? Math.sin(GT.t * 1.4) * .55 : 0);
     P.x += Math.sin(a) * sp * dt; P.z += Math.cos(a) * sp * dt;
     if (P.aimT <= 0) P.yaw += angDiff(P.yaw, a) * Math.min(1, dt * 12);

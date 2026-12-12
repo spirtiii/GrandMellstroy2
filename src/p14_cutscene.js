@@ -30,7 +30,7 @@ async function csEnd(keepActors = false) {
   if (!CS.skip) { $('#fade').style.opacity = .85; setTimeout(() => { $('#fade').style.opacity = 0; }, 260); }
   subEl.classList.remove('on'); document.body.classList.remove('cine'); CS.on = false; CS.cam = null; CS.skip = false; csLight.intensity = 0;
   if (!keepActors) clearActors();
-  P.h.anim.mode = 'idle'; camYaw = P.car ? P.car.yaw : P.yaw; camPitch = .26; camDist = 0;
+  P.h.anim.mode = 'idle'; camYaw = P.car ? P.car.yaw : P.yaw; camPitch = .26; camDist = 0; camSnap = true;
 }
 $('#skip').addEventListener('pointerdown', e => { e.stopPropagation(); if (CS.on) { CS.skip = true; sfx('click'); } });
 function cam(px, py, pz, lx, ly, lz, dur = 0) { CS.lastCamT = GT.t; CS.cam = { p0: CS.pos.clone(), p1: V3(px, py, pz), l0: CS.look.clone(), l1: V3(lx, ly, lz), t0: GT.t, dur: CS.skip ? 0 : dur }; return dur && !CS.skip ? wait(dur) : Promise.resolve(); }

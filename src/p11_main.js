@@ -99,7 +99,7 @@ function updAction() {
 /* =================== CAMERA =================== */
 const camPos = V3(), camTgt = V3(); let shakeT = 0;
 function camBlocked(x, z, y) { const b = pointBlocked(x, z, y); return b && b.tag !== 'pole' && b.tag !== 'tree' && (b.maxx - b.minx) > 1.3 && (b.maxz - b.minz) > 1.3 ? b : null; }
-let titleA = 0;
+let titleA = 0, camLast = null, camSnap = false, camFy = 0;
 function updCamera(dt) {
   if (window.__camO) { const o = window.__camO; camera.position.set(o[0], o[1], o[2]); camera.lookAt(o[3], o[4], o[5]); return; }
   if (!playing) { const Y = POI.yolka || POI.park; titleA += dt * .06; camera.position.set(Y.x + Math.sin(titleA) * 48, 16 + Math.sin(titleA * .7) * 4, Y.z + Math.cos(titleA) * 48); camera.lookAt(Y.x, 7, Y.z); return; }
@@ -108,6 +108,11 @@ function updCamera(dt) {
   const inCar = !!P.car;
   let tx = P.x, ty = P.y + 1.6, tz = P.z;
   if (P.downT > 0 && P.h.rd) { const p = P.h.rd.pts[2].p; tx = p.x; ty = p.y + .6; tz = p.z; }
+  // v10: teleport (interior, respawn, taxi…) → snap instead of flying the camera through the city
+  const jump = !camLast || Math.hypot(tx - camLast.x, tz - camLast.z) > 8 || camSnap; camSnap = false;
+  if (!camLast) camLast = V3(); camLast.set(tx, ty, tz);
+  // ragdoll body bounces: smooth the focus height a bit
+  camFy = jump || !(P.downT > 0) ? ty : lerp(camFy, ty, Math.min(1, dt * 7)); ty = camFy;
   if (inCar) ty = P.car.y + 1.9;
   const sp = inCar ? speedOf(P.car) : 0;
   const dist = inCar ? 7.5 + P.car.T.L * .4 + sp * .06 : P.inside ? 4 : (P.aimT > 0 && S.cur !== 'fist' ? 4.2 : 5.2);
@@ -116,16 +121,24 @@ function updCamera(dt) {
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
   const side = !inCar && P.aimT > 0 ? .6 : 0; tx += -Math.cos(camYaw) * side * -1 * 0 + Math.cos(camYaw) * side * -1; tz += Math.sin(camYaw) * side;
   let d = dist;
-  for (let s = 1; s <= 12; s++) { const t = dist * s / 12; const cx = tx - fx * t * Math.cos(pitch), cz = tz - fz * t * Math.cos(pitch), cy = ty + t * Math.sin(pitch); if (camBlocked(cx, cz, cy) || camBlocked(cx + .25, cz + .25, cy) || camBlocked(cx - .25, cz - .25, cy)) { d = Math.max(1.6, t - .6); break; } }
-  camDist = lerp(camDist || d, d, d < camDist ? 1 : Math.min(1, dt * 3));
+  const I = P.inside, inB = (x, z) => !I || (Math.abs(x - I.X) < I.W / 2 - .35 && Math.abs(z - I.Z) < I.D / 2 - .35);
+  const blk = (x, z, y) => !inB(x, z) || camBlocked(x, z, y);
+  for (let s = 1; s <= 14; s++) { const t = dist * s / 14; const cx = tx - fx * t * Math.cos(pitch), cz = tz - fz * t * Math.cos(pitch), cy = ty + t * Math.sin(pitch); if (blk(cx, cz, cy) || blk(cx + .3, cz + .3, cy) || blk(cx - .3, cz - .3, cy) || blk(cx + .3, cz - .3, cy) || blk(cx - .3, cz + .3, cy)) { d = Math.max(.9, t - .55); break; } }
+  camDist = jump ? d : lerp(camDist || d, d, d < camDist ? 1 : Math.min(1, dt * 3));
   let py = ty + camDist * Math.sin(pitch);
-  const px = tx - fx * camDist * Math.cos(pitch), pz = tz - fz * camDist * Math.cos(pitch);
+  let px = tx - fx * camDist * Math.cos(pitch), pz = tz - fz * camDist * Math.cos(pitch);
+  if (blk(px, pz, py)) { px = tx - fx * .4; pz = tz - fz * .4; py = ty + 1.3; } // jammed into a corner: look from above the head
   if (!inCar && !P.inside) py += clamp((3.4 - camDist) / 1.8, 0, 1) * 1.6; // pushed against a wall: rise over the shoulder
   if (P.inside) py = Math.min(py, 3.7);
   py = Math.max(py, groundY(px, pz) + .35);
   camPos.set(px, py, pz);
   if (shakeT > 0) { shakeT -= dt; camPos.x += rand(-.3, .3) * shakeT; camPos.y += rand(-.3, .3) * shakeT; }
-  camera.position.lerp(camPos, Math.min(1, dt * (inCar ? 12 : 18)));
+  if (jump) camera.position.copy(camPos);
+  else {
+    camera.position.lerp(camPos, Math.min(1, dt * (inCar ? 12 : 18)));
+    // the smoothed position may cut a wall corner while turning: never leave it inside geometry
+    const cp = camera.position; if (blk(cp.x, cp.z, cp.y) || cp.y < groundY(cp.x, cp.z) + .25) cp.copy(camPos);
+  }
   camTgt.set(tx + fx * 2, ty + .1 - (pitch - .26) * 1.2, tz + fz * 2);
   camera.lookAt(camTgt);
   if (P.drunkT > 0) { const k = Math.min(1, P.drunkT / 10); camera.rotateZ(Math.sin(GT.t * 1.1) * .09 * k); camera.position.y += Math.sin(GT.t * .8) * .25 * k; if (P.car) P.car.steer += Math.sin(GT.t * 1.3) * .25 * k; P.drunkT -= P.car ? dt : 0; }

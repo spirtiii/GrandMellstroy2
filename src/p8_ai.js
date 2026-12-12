@@ -137,7 +137,7 @@ function updChar(c, dt) {
   }
   if (c.downT > 0) {
     c.downT -= dt; stepRagdoll(h, dt); c.x = h.rd.pts[3].p.x; c.z = h.rd.pts[3].p.z;
-    if (c.downT <= 0) { h.rd = null; h.anim.mode = 'getup'; h.anim.t = 0; c.getupT = .7; c.y = groundY(c.x, c.z); if (c.kind === 'ped') { if (Math.random() < .4) { c.state = 'fight'; bubble(c, pick(['Ты чё, слепой?!', 'Сейчас получишь!', 'Ну всё!']), 1.8); } else panicChar(c, P.x, P.z); } }
+    if (c.downT <= 0) { h.rd = null; h.anim.mode = 'getup'; h.anim.t = 0; c.getupT = .7; c.y = groundY(c.x, c.z); if (c.foe || c.role === 'worker' || c.role === 'crash') { c.state = 'actor'; } else if (c.kind === 'ped') { if (Math.random() < .4) { c.state = 'fight'; bubble(c, pick(['Ты чё, слепой?!', 'Сейчас получишь!', 'Ну всё!']), 1.8); } else panicChar(c, P.x, P.z); } }
     return;
   }
   c.speed = 0; let mode = 'idle', aim = false;
@@ -194,8 +194,10 @@ function updPed(c, dt, dP) {
     return 'idle';
   }
   if (c.state === 'play') return kidThink(c, dt, dP);
-  if (c.state === 'runner') { const dx = c.x - P.x, dz = c.z - P.z, d = Math.hypot(dx, dz) || 1; c.runA = c.runA ?? Math.atan2(dx, dz); if (Math.random() < dt * .6 || d < 6) c.runA = Math.atan2(dx, dz) + rand(-.7, .7); moveChar(c, Math.sin(c.runA), Math.cos(c.runA), d < 10 ? 6.6 : 5.2, dt); if (collideCircle(c, .38, 1)) c.runA += rand(1.5, 3); if (Math.random() < dt * .15) bubble(c, pick(['Хо-хо-хо!', 'Не догонишь!', 'Я олень! Я быстрый!']), 1.4); return 'panic'; }
+  if (c.state === 'runner') { const F = c.fleeFrom && !c.fleeFrom.dead ? c.fleeFrom : P; const dx = c.x - F.x, dz = c.z - F.z, d = Math.hypot(dx, dz) || 1; c.runA = c.runA ?? Math.atan2(dx, dz); if (Math.random() < dt * .6 || d < 6) c.runA = Math.atan2(dx, dz) + rand(-.7, .7); moveChar(c, Math.sin(c.runA), Math.cos(c.runA), d < 10 ? 6.6 : 5.2, dt); if (collideCircle(c, .38, 1)) c.runA += rand(1.5, 3); if (Math.random() < dt * .15) bubble(c, pick(c.role === 'robber' ? ['Отвали, мент!', 'Не поймаешь!', 'Это не я!'] : c.thief ? ['Не догонишь!', 'Моё теперь!'] : ['Хо-хо-хо!', 'Не догонишь!', 'Я олень! Я быстрый!']), 1.4); return 'panic'; }
   if (c.state === 'actor') return c.actMode || 'idle';
+  if (c.state === 'goto') { const dx = c.goto.x - c.x, dz = c.goto.z - c.z, d = Math.hypot(dx, dz); if (d > .9) { moveChar(c, dx, dz, c.goSp || 2, dt); if (collideCircle(c, .38, 1)) { c.x += rand(-.3, .3); c.z += rand(-.3, .3); } return 'idle'; } c.state = 'actor'; c.actMode = c.goMode || 'idle'; c.yaw = Math.atan2(dx, dz); if (c.onArrive) { const f = c.onArrive; c.onArrive = null; f(); } return c.actMode; }
+  if (c.state === 'chaser') { const t = c.chase; if (!t || t.dead || t.removed) { c.state = 'walk'; return 'idle'; } moveChar(c, t.x - c.x, t.z - c.z, 6.3, dt); if (Math.random() < dt * .2) bubble(c, pick(['Стоять!', 'Полиция!', 'Не уйдёшь!']), 1.3); return 'panic'; }
   if (c.state === 'fan') {
     c.stateT -= dt; if (dP > 2.2 && c.stateT > 3) moveChar(c, P.x - c.x, P.z - c.z, 2.4, dt); else { c.yaw = Math.atan2(P.x - c.x, P.z - c.z); if (!c.photo) { c.photo = 1; bubble(c, pick(['*щёлк* 📸', 'Скину в тикток!', 'Спасибо, брат!']), 2); hype(1, 'fan'); } }
     if (c.stateT <= 0 || P.car) { c.state = 'walk'; } return c.photo ? 'phone' : 'idle';

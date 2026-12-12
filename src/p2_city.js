@@ -120,16 +120,35 @@ function facadeDoor(x0, x1, z0, z1, side, kind, name, extra) {
   if (side === 'W') return addDoor(x0 - .9, cz, -1, 0, kind, name, extra);
   return addDoor(x1 + .9, cz, 1, 0, kind, name, extra);
 }
+const SHOPK = [
+  { id: 'store', name: 'Продукты 24', sign: '🛒 ПРОДУКТЫ 24', bg: '#2e7d32', fg: '#fff', door: 0x1b5e20 },
+  { id: 'pharm', name: 'Аптека', sign: '✚ АПТЕКА', bg: '#ffffff', fg: '#2e7d32', door: 0xe0f2f1 },
+  { id: 'cafe', name: 'Кафе «Пельмешка»', sign: '🥟 КАФЕ «ПЕЛЬМЕШКА»', bg: '#6d4c41', fg: '#ffe0b2', door: 0x6d4c41 },
+  { id: 'bar', name: 'Бар «Рюмочная»', sign: '🍺 РЮМОЧНАЯ', bg: '#4a148c', fg: '#ffd54f', door: 0x311b92 },
+  { id: 'store', name: 'Универсам', sign: '🛍 УНИВЕРСАМ', bg: '#c62828', fg: '#fff', door: 0xb71c1c },
+];
 function addSign(d, text, bg, fg, w = 10, y = 5.2) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), new THREE.MeshBasicMaterial({ map: signTex(text, bg, fg) }));
+  const key = text + bg + fg; const mat = _signCache[key] || (_signCache[key] = new THREE.MeshBasicMaterial({ map: signTex(text, bg, fg) }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), mat);
   m.position.set(d.x - d.nx * .8 + d.nx * .06, y, d.z - d.nz * .8 + d.nz * .06);
   m.rotation.y = Math.atan2(d.nx, d.nz); city.add(m); signs.push(m); return m;
 }
-function doorMesh(d, col = 0x5d4037) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3, .1), new THREE.MeshLambertMaterial({ color: col }));
-  m.position.set(d.x - d.nx * .86, 1.72, d.z - d.nz * .86); m.rotation.y = Math.atan2(d.nx, d.nz); city.add(m);
-  const fr = new THREE.Mesh(new THREE.BoxGeometry(2.6, .3, .3), concreteMat); fr.position.set(d.x - d.nx * .8, 3.4, d.z - d.nz * .8); fr.rotation.y = m.rotation.y; city.add(fr);
+const DOORI = [];
+function doorMesh(d, col = 0x5d4037) { DOORI.push([d, col]); }
+// all entrances are drawn with three instanced meshes: door, lit glass, concrete lintel
+function buildDoorMeshes() {
+  const n = DOORI.length, mk = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, n); m.castShadow = false; m.receiveShadow = true; city.add(m); return m; };
+  const dm = mk(new THREE.BoxGeometry(2.2, 3, .1), new THREE.MeshLambertMaterial({ color: 0xffffff })), gm = mk(new THREE.PlaneGeometry(1.5, 1.9), doorGlowMat), fm = mk(new THREE.BoxGeometry(2.6, .3, .3), concreteMat);
+  const q = new THREE.Quaternion(), up = V3(0, 1, 0), one = V3(1, 1, 1), M = new THREE.Matrix4(), C = new THREE.Color();
+  DOORI.forEach(([d, col], i) => {
+    q.setFromAxisAngle(up, Math.atan2(d.nx, d.nz));
+    M.compose(V3(d.x - d.nx * .86, 1.72, d.z - d.nz * .86), q, one); dm.setMatrixAt(i, M); dm.setColorAt(i, C.setHex(col));
+    M.compose(V3(d.x - d.nx * .8, 1.85, d.z - d.nz * .8), q, one); gm.setMatrixAt(i, M);
+    M.compose(V3(d.x - d.nx * .8, 3.4, d.z - d.nz * .8), q, one); fm.setMatrixAt(i, M);
+  });
 }
+const _signCache = {};
+const doorGlowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(.78, .64, .38) });
 const parkB = new GeoBatch(), pathB = new GeoBatch();
 for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) {
   const X0 = blockMin(bx), Z0 = blockMin(bz), X1 = X0 + BLK, Z1 = Z0 + BLK;
@@ -209,12 +228,14 @@ for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) {
     else if (sp === 'shaurma') { const d = facadeDoor(x0, x1, z0, z1, side, 'shop', 'Шаурма у Ашота', { shop: 'food' }); doorMesh(d); addSign(d, '🌯 ШАУРМА У АШОТА', '#ffeb3b', '#bf360c'); POI.shaurma = d; }
     else if (sp === 'cars') { const d = facadeDoor(x0, x1, z0, z1, side, 'shop', 'Мелстрой Моторс', { shop: 'cars' }); doorMesh(d, 0x90caf9); addSign(d, 'МЕЛСТРОЙ МОТОРС', '#0d47a1', '#fff'); POI.cars = d; }
     else if (sp === 'clothes') { const d = facadeDoor(x0, x1, z0, z1, side, 'shop', 'Гуччи с рынка', { shop: 'clothes' }); doorMesh(d); addSign(d, '👕 ГУЧЧИ С РЫНКА', '#f8bbd0', '#880e4f'); POI.clothes = d; }
-    else if (sp === 'police') { const d = facadeDoor(x0, x1, z0, z1, side, 'none', 'Полиция'); doorMesh(d, 0x1a237e); addSign(d, 'ПОЛИЦИЯ', '#0d47a1', '#fff'); POI.police = d; }
-    else if (sp === 'hospital') { const d = facadeDoor(x0, x1, z0, z1, side, 'none', 'Больница'); doorMesh(d, 0xeeeeee); addSign(d, '✚ БОЛЬНИЦА', '#fff', '#d32f2f'); POI.hospital = d; }
+    else if (sp === 'police') { const d = facadeDoor(x0, x1, z0, z1, side, 'police', 'Полиция'); doorMesh(d, 0x1a237e); addSign(d, 'ПОЛИЦИЯ', '#0d47a1', '#fff'); POI.police = d; }
+    else if (sp === 'hospital') { const d = facadeDoor(x0, x1, z0, z1, side, 'hospital', 'Больница'); doorMesh(d, 0xeeeeee); addSign(d, '✚ БОЛЬНИЦА', '#fff', '#d32f2f'); POI.hospital = d; }
     else if (sp === 'taxi') { const d = facadeDoor(x0, x1, z0, z1, side, 'none', 'Таксопарк'); doorMesh(d, 0xfdd835); addSign(d, '🚕 ТАКСОПАРК', '#fdd835', '#111'); POI.taxi = d; }
-    else if (sp === 'houses' || (Math.random() < .22 && h <= 24)) { const d = facadeDoor(x0, x1, z0, z1, side, 'house', 'Квартира', { stash: true }); doorMesh(d); }
+    else if (shopFloor && Math.random() < .75) { const k = pick(SHOPK); const d = facadeDoor(x0, x1, z0, z1, side, 'shop', k.name, { shop: k.id }); doorMesh(d, k.door); addSign(d, k.sign, k.bg, k.fg, 8, 4.3); }
+    else { const d = facadeDoor(x0, x1, z0, z1, side, 'house', 'Подъезд', { stash: true }); doorMesh(d, pick([0x5d4037, 0x37474f, 0x1b5e20, 0x4e342e])); }
   });
 }
+buildDoorMeshes();
 // parking spots along curbs (road side), facing traffic direction
 for (let i = 0; i <= NB; i++) for (let j = 0; j < NB; j++) {
   const p = roadPos(i), a = blockMin(j);

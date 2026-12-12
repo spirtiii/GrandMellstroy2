@@ -58,7 +58,7 @@ function drawRoute(g, px, pz, sc) {
   const d = document.createElement('div'); d.id = 'bigmap'; d.innerHTML = '<canvas width="900" height="900"></canvas><button class="x">✕</button><div class="hint">Тапни по карте — поставить метку · тапни по метке — убрать</div>'; document.body.appendChild(d);
 }
 const bigEl = $('#bigmap'), bigC = bigEl.querySelector('canvas'), bg2 = bigC.getContext('2d');
-function openBigMap() { if (!playing || CS.on) return; paused = true; bigEl.style.display = 'flex'; GPS.t = 0; updGPS(1); drawBigMap(); sfx('click'); }
+function openBigMap() { if (!playing || CS.on) return; if (document.pointerLockElement) document.exitPointerLock(); paused = true; bigEl.style.display = 'flex'; GPS.t = 0; updGPS(1); drawBigMap(); sfx('click'); }
 function closeBigMap() { bigEl.style.display = 'none'; paused = false; }
 bigEl.querySelector('.x').addEventListener('pointerdown', e => { e.stopPropagation(); closeBigMap(); });
 const BM = 900, bms = BM / (2 * LIMIT), bx = v => (v + LIMIT) * bms;

@@ -162,12 +162,35 @@ function makeMarker(col = 0xffd54a, r = 1.6) {
   const ar = new THREE.Mesh(new THREE.ConeGeometry(.5, .9, 4), basic(col)); ar.rotation.x = Math.PI; ar.position.y = 3.2; m.add(ar); m.userData.ar = ar;
   scene.add(m); return m;
 }
-const doorMarkers = [];
+// floating entrance icons: a small pool of sprites follows the nearest doors
+const DOOR_ICON = { house: ['🚪', 'ПОДЪЕЗД', '#9ccc65'], mansion: ['🏰', 'ДОМОЙ', '#ffd54a'], police: ['🚓', 'ПОЛИЦИЯ', '#64b5f6'], hospital: ['✚', 'БОЛЬНИЦА', '#ef5350'], guns: ['🔫', 'ОРУЖИЕ', '#ff5252'], food: ['🌯', 'ШАУРМА', '#ffeb3b'], cars: ['🚗', 'АВТОСАЛОН', '#90caf9'], clothes: ['👕', 'ОДЕЖДА', '#f48fb1'], store: ['🛒', 'МАГАЗИН', '#66bb6a'], pharm: ['💊', 'АПТЕКА', '#a5d6a7'], cafe: ['🥟', 'КАФЕ', '#ffcc80'], bar: ['🍺', 'БАР', '#ce93d8'] };
+const _iconTex = {};
+function doorIconTex(k) {
+  if (_iconTex[k]) return _iconTex[k];
+  const [ic, label, col] = DOOR_ICON[k] || DOOR_ICON.house;
+  return _iconTex[k] = canvasTex(192, 160, g => {
+    g.fillStyle = 'rgba(12,16,26,.78)'; g.beginPath(); g.arc(96, 62, 50, 0, 7); g.fill(); g.lineWidth = 7; g.strokeStyle = col; g.stroke();
+    g.font = '54px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(ic, 96, 64);
+    g.font = '800 26px system-ui'; g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(label, 96, 138); g.fillStyle = col; g.fillText(label, 96, 138);
+  }, false);
+}
+const doorMarkers = [], DOOR_POOL = 10;
 function initDoorMarkers() {
-  for (const d of doors) {
-    if (d.kind === 'none') continue;
-    const col = d.kind === 'shop' ? 0x29b6f6 : d.kind === 'mansion' ? 0xffd54a : 0x9ccc65;
-    const m = makeMarker(col, .8); m.scale.y = .4; m.position.set(d.x, groundY(d.x, d.z) + .5, d.z); d.marker = m; doorMarkers.push(m);
+  for (let i = 0; i < DOOR_POOL; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false })); sp.scale.set(1.5, 1.25, 1); sp.visible = false; sp.renderOrder = 5; scene.add(sp); doorMarkers.push(sp); }
+}
+let doorIconT = 0;
+function updDoorIcons(dt, hide) {
+  doorIconT -= dt; const cx = P.x, cz = P.z;
+  if (doorIconT <= 0) {
+    doorIconT = .4;
+    const near = P.inside ? [] : doors.filter(d => d.kind !== 'none' && Math.abs(d.x - cx) + Math.abs(d.z - cz) < 45).sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz)).slice(0, DOOR_POOL);
+    doorMarkers.forEach((sp, i) => { const d = near[i]; sp.userData.d = d; if (d) { const k = d.kind === 'shop' ? d.shop : d.kind; sp.material.map = doorIconTex(k); sp.material.needsUpdate = true; } });
+  }
+  for (const sp of doorMarkers) {
+    const d = sp.userData.d; sp.visible = !!d && !hide && !P.inside;
+    if (!sp.visible) continue;
+    const dd = Math.hypot(d.x - cx, d.z - cz), k = clamp(1.2 - dd / 45, .35, 1);
+    sp.position.set(d.x - d.nx * .5, 4.15 + Math.sin(GT.t * 2.2 + d.id) * .12, d.z - d.nz * .5); sp.material.opacity = k; sp.scale.set(1.5 * (dd < 6 ? 1.15 : 1), 1.25 * (dd < 6 ? 1.15 : 1), 1);
   }
 }
 

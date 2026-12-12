@@ -10,7 +10,7 @@
 <link rel="icon" href="icon-192.png">
 <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
 <link rel="modulepreload" href="three.module.min.js">
-<link rel="modulepreload" href="game.js?v=5">
+<link rel="modulepreload" href="game.js?v=6">
 <style>
 @font-face{font-family:Rubik;font-weight:700;src:url(rubik-cyrillic-700-normal.woff2) format('woff2');unicode-range:U+0400-04FF;font-display:swap}
 @font-face{font-family:Rubik;font-weight:700;src:url(rubik-latin-700-normal.woff2) format('woff2');font-display:swap}
@@ -151,6 +151,17 @@ body.cine #skip{display:block}
 #credits h1{font-family:Russo,Rubik;color:var(--acc);font-size:34px;margin:0 0 20px}
 #credits b{color:var(--acc2)}
 @keyframes roll{from{transform:translateY(60vh)}to{transform:translateY(-110%)}}
+
+/* ---- PC ---- */
+body.pc #joy,body.pc #bFire,body.pc #bJump,body.pc #bWep,body.pc #bHorn,body.pc #carpad .pedal,body.pc #bNitro,body.pc #bHand,body.pc #rotHint{display:none!important}
+body.pc #bAct b:after{content:' E';font:800 11px system-ui;opacity:.75}
+body.pc #bJob b:after{content:' T';font:800 11px system-ui;opacity:.75}
+#keys{display:none;position:fixed;left:14px;bottom:12px;z-index:6;color:#fffd;font:600 12px/1.55 system-ui;background:rgba(10,14,24,.45);backdrop-filter:blur(8px);padding:7px 11px;border-radius:12px;pointer-events:none;max-width:52vw}
+#keys kbd{display:inline-block;min-width:16px;padding:0 5px;margin:0 2px;border-radius:5px;background:#fff2;border:1px solid #fff3;font:700 11px system-ui;text-align:center}
+body.pc.playing #keys{display:block}body.pc.cine #keys,body.pc.title #keys{display:none}
+#keys .car{display:none}body.car #keys .car{display:inline}body.car #keys .foot{display:none}
+#lockHint{display:none;position:fixed;left:50%;top:58%;transform:translate(-50%,-50%);z-index:7;color:#fff;font:700 15px system-ui;background:rgba(10,14,24,.6);padding:10px 16px;border-radius:14px;pointer-events:none}
+body.pc.playing.unlocked #lockHint{display:block}body.pc.cine #lockHint{display:none!important}
 </style>
 </head>
 <body class="title">
@@ -174,7 +185,7 @@ body.cine #skip{display:block}
   <div class="btn" id="bAct"><b>✋</b><span>ВОЙТИ</span></div>
   <div class="btn" id="bWep"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5M20 12a8 8 0 0 1-14 5M18 3v4h-4M6 21v-4h4"/></svg><span>ПУШКА</span></div>
   <div class="btn" id="bHorn"><svg viewBox="0 0 24 24"><path d="M4 10v4h3l6 4V6L7 10H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg><span>БИБИ</span></div>
-  <div class="btn" id="bJob"><b>🚕</b><span>РАБОТА</span></div>
+  <div class="btn" id="bJob"><b>💼</b><span>РАБОТА</span></div>
   <div id="carpad">
     <div class="pedal" id="bLeft"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></div>
     <div class="pedal" id="bRight"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></div>
@@ -186,6 +197,7 @@ body.cine #skip{display:block}
   <div id="speedo"><canvas id="speedoC" width="300" height="184"></canvas></div>
   <div id="rotHint">Поверни телефон боком 📱↔</div>
 </div>
+<div id="keys"><span class="foot"><kbd>WASD</kbd> идти <kbd>Shift</kbd> бег <kbd>Пробел</kbd> прыжок <kbd>ЛКМ</kbd> огонь <kbd>ПКМ</kbd> прицел <kbd>Q</kbd>/<kbd>колесо</kbd> оружие <kbd>G</kbd> упасть</span><span class="car"><kbd>W</kbd>/<kbd>S</kbd> газ/тормоз <kbd>A</kbd>/<kbd>D</kbd> руль <kbd>Пробел</kbd> ручник <kbd>Shift</kbd> нитро <kbd>H</kbd> сигнал</span> <kbd>E</kbd> действие <kbd>M</kbd> карта <kbd>Esc</kbd> пауза</div><div id="lockHint">🖱 Кликни, чтобы управлять мышью</div>
 <div id="flash"></div><div id="splat"></div>
 <div id="lb"></div>
 <div id="sub" class="glass"></div>
@@ -204,7 +216,7 @@ body.cine #skip{display:block}
 </div>
 <div class="scr" id="dead"><h1>ПОТРАЧЕНО</h1><p id="deadTxt"></p></div>
 <div class="scr" id="credits"><div class="roll"><h1>GRAND OF MELSTROY 2</h1>Зимнее обновление<br><br><b>Мелстрой</b> — ты<br><b>Бабушка Зина</b> — лучшая бабушка Кривозаводска<br><b>Ашот</b> — шаурма с душой<br><b>Дед Мороз Валера</b> — самый настоящий<br><b>Маша и дети «Солнышка»</b> — снайперы снежками<br><b>Капитан Петров</b> — не наглей<br><b>Продюсер Саня</b> — это был контент<br><br>Спасибо, что играешь!<br>Чат, донаты, Кривозаводск — с Новым годом! 🎆<br><br><br>Нажми, чтобы продолжить</div></div>
-<script type="module" src="game.js?v=5"></script>
+<script type="module" src="game.js?v=6"></script>
 <script>if('serviceWorker' in navigator && location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>

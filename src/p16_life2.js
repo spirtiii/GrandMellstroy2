@@ -136,7 +136,7 @@ function updLife2(dt) {
   }
   // busker notes
   if (busker && !busker.dead && Math.hypot(busker.x - P.x, busker.z - P.z) < 30) { noteT -= dt; if (noteT <= 0) { noteT = rand(1.2, 2.4); bubble(busker, pick(['♪', '♫', '♪♫']), 1.2, 'bub note', 2.4); } }
-  updCopsLife(dt);
+  updCopsLife(dt); updEvents(dt); updJob2(dt);
 }
 
 /* ---------- police life: patrols, megaphone, radio, spikes ---------- */

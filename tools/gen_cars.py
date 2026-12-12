@@ -36,7 +36,7 @@ def top_y(T, z):
 BOT = .32
 SPLIT = .6
 def vnorm(T, z, y):
-    tp = top_y(T, z); bl = min(T['belt'], tp - .02)
+    tp = top_y(T, z); bl = T['belt']
     if y <= bl: return (y - BOT) / (bl - BOT) * SPLIT
     return SPLIT + (y - bl) / max(.02, tp - bl) * (1 - SPLIT)
 def side(img, orm, T, t, flip, y0):
@@ -104,6 +104,27 @@ def side(img, orm, T, t, flip, y0):
     if t == 'plow':
         for i in range(0, S, 60): d.polygon([(i, y0 + H - 70), (i + 30, y0 + H - 70), (i + 60, y0 + H - 40), (i + 30, y0 + H - 40)], fill=(25, 25, 25, 0))
         d.text((S * .4, y0 + H * .55), 'ГОРСНЕГ', font=fnt(46), fill=(40, 40, 40, 0), anchor='mm')
+    if t == 'ambulance':
+        d.rectangle([0, y0 + H * .5, S, y0 + H * .58], fill=(211, 47, 47, 0))
+        d.text((S * .42, y0 + H * .72), 'СКОРАЯ  03', font=fnt(40), fill=(211, 47, 47, 0), anchor='mm')
+        cx = S * .82; cy = y0 + H * .72; d.rectangle([cx - 22, cy - 7, cx + 22, cy + 7], fill=(211, 47, 47, 0)); d.rectangle([cx - 7, cy - 22, cx + 7, cy + 22], fill=(211, 47, 47, 0))
+    if t == 'kamaz':
+        for k in range(3): d.rectangle([0, y0 + H * .66 + k * 10, S, y0 + H * .66 + k * 10 + 4], fill=(30, 30, 30, 0))
+        d.text((S * .45, y0 + H * .4), 'КРИВОЗАВОДСК-ТРАНС', font=fnt(30), fill=(40, 40, 40, 0), anchor='mm')
+    if t == 'ambulance':
+        d.rectangle([0, y0 + H * .5, S, y0 + H * .58], fill=(211, 47, 47, 0))
+        d.text((S * .42, y0 + H * .72), 'СКОРАЯ  03', font=fnt(40), fill=(211, 47, 47, 0), anchor='mm')
+        cx = S * .82; cy = y0 + H * .72; d.rectangle([cx - 22, cy - 7, cx + 22, cy + 7], fill=(211, 47, 47, 0)); d.rectangle([cx - 7, cy - 22, cx + 7, cy + 22], fill=(211, 47, 47, 0))
+    if t == 'kamaz':
+        for k in range(3): d.rectangle([0, y0 + H * .66 + k * 10, S, y0 + H * .66 + k * 10 + 4], fill=(30, 30, 30, 0))
+        d.text((S * .45, y0 + H * .4), 'КРИВОЗАВОДСК-ТРАНС', font=fnt(30), fill=(40, 40, 40, 0), anchor='mm')
+    if t == 'ambulance':
+        d.rectangle([0, y0 + H * .5, S, y0 + H * .58], fill=(211, 47, 47, 0))
+        d.text((S * .42, y0 + H * .72), 'СКОРАЯ  03', font=fnt(40), fill=(211, 47, 47, 0), anchor='mm')
+        cx = S * .82; cy = y0 + H * .72; d.rectangle([cx - 22, cy - 7, cx + 22, cy + 7], fill=(211, 47, 47, 0)); d.rectangle([cx - 7, cy - 22, cx + 7, cy + 22], fill=(211, 47, 47, 0))
+    if t == 'kamaz':
+        for k in range(3): d.rectangle([0, y0 + H * .66 + k * 10, S, y0 + H * .66 + k * 10 + 4], fill=(30, 30, 30, 0))
+        d.text((S * .45, y0 + H * .4), 'КРИВОЗАВОДСК-ТРАНС', font=fnt(30), fill=(40, 40, 40, 0), anchor='mm')
     if t == 'bus':
         d.rectangle([0, y0 + H * .62, S, y0 + H * .7], fill=(200, 30, 40, 0)); d.text((S * .5, y0 + H * .84), 'МАРШРУТ 7 · КРИВОЗАВОДСК', font=fnt(26), fill=(255, 255, 255, 0), anchor='mm')
 
@@ -111,7 +132,7 @@ def arches(d, o, T, flip, y0):
     L = T['L']; hl = L / 2; H = 256
     U = lambda z: ((z + hl) / L if not flip else 1 - (z + hl) / L) * S
     for zw in (-T['wb'] / 2, T['wb'] / 2):
-        cx = U(zw); bl = min(T['belt'], top_y(T, zw) - .02) - BOT; rx = .5 / L * S; ry = .5 / bl * H * SPLIT; cy = y0 + H - (.37 - BOT) / bl * H * SPLIT
+        wr = T.get('wr', .37); ar = wr + .09; cx = U(zw); bl = T['belt'] - BOT; rx = ar / L * S; ry = ar / bl * H * SPLIT; cy = y0 + H - (wr - BOT) / bl * H * SPLIT
         d.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=(16, 16, 18, 0)); o.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=(0, 230, 0, 0))
         e = 4
         d.arc([cx - rx - e, cy - ry - e, cx + rx + e, cy + ry + e], 180, 360, fill=(40, 40, 42, 255), width=e)
@@ -142,7 +163,7 @@ def end_face(img, orm, T, t, x0, front):
             else: d.rounded_rectangle(box, 14, fill=(245, 245, 235, 0)); o.rounded_rectangle(box, 14, fill=(0, 20, 220, 255))
             d.rounded_rectangle([box[0] + 8, box[1] + 8, box[0] + 40, box[3] - 8], 8, fill=(255, 255, 255, 0))
         if t in ('bus', 'plow', 'swat', 'van'): d.rectangle([x0 + 40, y0 + 8, x0 + W2 - 40, y0 + 60], fill=(20, 28, 38, 0)); o.rectangle([x0 + 40, y0 + 8, x0 + W2 - 40, y0 + 60], fill=(255, 15, 200, 0))
-        if t == 'bus': d.rectangle([x0 + 80, y0 + 10, x0 + W2 - 80, y0 + 36], fill=(10, 10, 10, 0)); d.text((px, y0 + 23), '7  ЦЕНТР', font=ImageFont.truetype(FONT, 20), fill=(255, 170, 0, 0), anchor='mm'); o.rectangle([x0 + 80, y0 + 10, x0 + W2 - 80, y0 + 36], fill=(0, 100, 0, 255))
+    if t == 'bus': d.rectangle([x0 + 80, y0 + 10, x0 + W2 - 80, y0 + 36], fill=(10, 10, 10, 0)); d.text((px, y0 + 23), '7  ЦЕНТР', font=ImageFont.truetype(FONT, 20), fill=(255, 170, 0, 0), anchor='mm'); o.rectangle([x0 + 80, y0 + 10, x0 + W2 - 80, y0 + 36], fill=(0, 100, 0, 255))
     else:
         for sx in (x0 + 24, x0 + W2 - 144):
             box = [sx, y0 + 60, sx + 120, y0 + 110]

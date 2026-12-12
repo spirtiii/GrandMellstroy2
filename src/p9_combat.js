@@ -69,6 +69,7 @@ function playerCombat(dt) {
       const end = V3(tgt.x + rand(-.8, .8), tgt.y + 1, tgt.z + rand(-.8, .8)); tracer(mz, end);
       damageCar(tgt, W.dmg * .5, 'player'); sparks(end.x, end.y, end.z, 3); sfx('metal', volAt(end.x, end.z) * .4);
       if (Math.random() < .15) breakGlass(tgt, .5);
+      { const [hl2, hz2] = toLocal(tgt, end.x, end.z); hitPanels(tgt, hl2, hz2, 9, 1.2); }
       if (Math.random() < .22) { const [ql, qz] = toLocal(tgt, P.x, P.z); let bi = 0, bd = 1e9; tgt.wheelsL.forEach(([wx, wz], i) => { const d = Math.hypot(wx - ql, wz - qz); if (d < bd) { bd = d; bi = i; } }); popTyre(tgt, bi); }
       if (Math.random() < .08) for (const m of tgt.mirrors) if (m.parent) { detachMirror(tgt, m); break; }
       if (tgt.driver === 'npc' && Math.random() < .3) { if (Math.random() < .5) exitDriver(tgt, false); else if (tgt.ai) { tgt.ai.mode = 'flee'; tgt.ai.t = 10; } }
@@ -165,7 +166,7 @@ function updCars(dt) {
     else if (c.driver !== 'player' && c.driver !== 'script') { c.thr = 0; c.brake = 1; c.steer = 0; c.hand = false; }
     if (CS.on && c.driver === 'npc' && Math.abs(c.x - P.x) + Math.abs(c.z - P.z) < 55) { c.thr = 0; c.brake = 1; }
     carPhysics(c, dt);
-    carVsProps(c); carVsDrifts(c); carVsSnowmen(c); carTracks(c, dt); if (c.type === 'plow') plowWork(c, dt);
+    carVsProps(c); carPotholes(c); carVsDrifts(c); carVsSnowmen(c); carTracks(c, dt); if (c.type === 'plow') plowWork(c, dt);
     placeCar(c, dt);
     if (c.dh) { c.dh.carMat = seatMatrix(c, c.dh.carMat || new THREE.Matrix4()); c.dh.anim.steer = c.steer; if (c.g.visible) animate(c.dh, dt); c.dh.visible = c.g.visible; }
   }
@@ -174,6 +175,8 @@ function updCars(dt) {
 }
 
 /* =================== POPULATION =================== */
+const TRAFFIC_MIX = [['sedan', 36], ['taxi', 13], ['oka', 9], ['van', 8], ['sport', 6], ['uaz', 5], ['kamaz', 4], ['gelik', 3], ['limo', 2], ['bus', 3]];
+function wpick(a) { let t = 0; for (const [, w] of a) t += w; let x = Math.random() * t; for (const [k, w] of a) if ((x -= w) <= 0) return k; return a[0][0]; }
 let popT = 0;
 function populate(dt) {
   if (P.inside || CS.on) return;
@@ -182,7 +185,7 @@ function populate(dt) {
   for (let i = chars.length - 1; i >= 0; i--) { const c = chars[i]; if (c.keep) continue; if ((c.dead && c.deadT > 30 && !near(c, 40)) || !near(c, 140)) removeChar(c); }
   for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.keep || c === P.car || c.owned) continue; if (!near(c, 180)) removeCar(c); }
   const peds = chars.filter(c => c.kind === 'ped' && !c.dead).length;
-  const want = TOD.night > .6 ? 16 : TOD.rain > .5 ? 14 : 26;
+  const want = (TOD.night > .6 ? 20 : TOD.rain > .5 ? 22 : 36) * (isMobile ? .85 : 1.15);
   if (peds < want) {
     for (let t = 0; t < 5; t++) {
       const n = NAV[irand(0, NAV.length - 1)]; const d = Math.hypot(n.x - P.x, n.z - P.z); if (d < 35 || d > 100) continue;
@@ -191,9 +194,9 @@ function populate(dt) {
     }
   }
   const traffic = cars.filter(c => c.driver === 'npc').length;
-  if (traffic < (isMobile ? 12 : 16)) spawnTraffic(Math.random() < .2 ? 'taxi' : Math.random() < .1 ? 'van' : Math.random() < .08 ? 'sport' : 'sedan', P.x, P.z, 55, 150);
+  if (traffic < (isMobile ? 15 : 22)) spawnTraffic(wpick(TRAFFIC_MIX), P.x, P.z, 55, 150);
   const parked = cars.filter(c => !c.driver && !c.owned && !c.dead && !c.roadblock).length;
-  if (parked < 10) { const s = pick(parkSpots); const d = Math.hypot(s.x - P.x, s.z - P.z); if (d > 40 && d < 130 && !cars.some(c => Math.hypot(c.x - s.x, c.z - s.z) < 6)) { _v.set(s.x, 1, s.z).project(camera); if (!(d < 80 && _v.z < 1 && Math.abs(_v.x) < 1 && Math.abs(_v.y) < 1)) { const c = makeCar(pick(['sedan', 'sedan', 'sport', 'van', 'taxi'])); c.x = s.x; c.z = s.z; c.yaw = s.yaw; c.y = groundY(s.x, s.z); c.brake = 1; cars.push(c); } } }
+  if (parked < 10) { const s = pick(parkSpots); const d = Math.hypot(s.x - P.x, s.z - P.z); if (d > 40 && d < 130 && !cars.some(c => Math.hypot(c.x - s.x, c.z - s.z) < 6)) { _v.set(s.x, 1, s.z).project(camera); if (!(d < 80 && _v.z < 1 && Math.abs(_v.x) < 1 && Math.abs(_v.y) < 1)) { const c = makeCar(pick(['sedan', 'sedan', 'sedan', 'oka', 'oka', 'uaz', 'sport', 'van', 'taxi', 'gelik', 'limo'])); c.x = s.x; c.z = s.z; c.yaw = s.yaw; c.y = groundY(s.x, s.z); c.brake = 1; cars.push(c); } } }
   if (S.wanted === 0) {
     for (const c of chars) if ((c.kind === 'cop' || c.kind === 'swat') && !c.keep && !near(c, 45)) { removeChar(c); break; }
     for (const c of cars) if (c.roadblock && !near(c, 60)) { removeCar(c); break; }

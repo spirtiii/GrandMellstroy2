@@ -8,7 +8,8 @@ function phone(text, then) {
   const btn = callEl.querySelector('button'); btn.onclick = () => { btn.onclick = null; callEl.style.display = 'none'; sfx('click'); then && then(); };
 }
 let objSub = '';
-function setObj(text, x, z, sub) { if (sub !== undefined) objSub = sub; if (!text) objSub = ''; $('#mission').style.display = text ? 'block' : 'none'; $('#mission span').textContent = text || ''; $('#mission em').textContent = objSub; if (x !== undefined && x !== null) { objMarker.visible = !CS.on; objMarker.position.set(x, groundY(x, z) + 1.2, z); objMarker.userData.x = x; objMarker.userData.z = z; objMarker.userData.has = true; } else { objMarker.visible = false; objMarker.userData.has = false; } }
+let storyObj = null;
+function setObj(text, x, z, sub) { if (!setObj.job) storyObj = [text, x, z, sub]; if (sub !== undefined) objSub = sub; if (!text) objSub = ''; $('#mission').style.display = text ? 'block' : 'none'; $('#mission span').textContent = text || ''; $('#mission em').textContent = objSub; if (x !== undefined && x !== null) { objMarker.visible = !CS.on; objMarker.position.set(x, groundY(x, z) + 1.2, z); objMarker.userData.x = x; objMarker.userData.z = z; objMarker.userData.has = true; } else { objMarker.visible = false; objMarker.userData.has = false; } }
 const nearXZ = (x, z, r) => Math.hypot(P.x - x, P.z - z) < r;
 /* =================== HUD =================== */
 function updHud() {
@@ -78,9 +79,9 @@ const actBtn = $('#bAct');
 let curAct = null;
 function findAction() {
   if (P.downT > 0) return null;
-  if (P.car) return P.car.flipped ? { label: 'ПЕРЕВЕРНУТЬ', icon: '🔄', fn: () => unflipCar(P.car) } : P.car.tumble ? null : { label: 'ВЫЙТИ', icon: '🚪', fn: () => exitCar() };
+  if (P.car) return P.car.tumble && !P.car.flipped && (P.car.tumT || 0) < 1 ? null : { label: P.car.flipped ? 'ВЫЛЕЗТИ' : 'ВЫЙТИ', icon: '🚪', fn: () => exitCar() };
   if (P.inside) { for (const s of P.inside.spots) if (nearXZ(s.x, s.z, 1.6)) return s; return null; }
-  for (const d of doors) if (d.kind !== 'none' && nearXZ(d.x, d.z, 1.8)) return { label: d.kind === 'mansion' ? 'ДОМОЙ' : 'ВОЙТИ', icon: '🚪', fn: () => enterInterior(d) };
+  for (const d of doors) if (d.kind !== 'none' && nearXZ(d.x, d.z, 2.2)) return { label: d.kind === 'mansion' ? 'ДОМОЙ' : 'ВОЙТИ', icon: (DOOR_ICON[d.kind === 'shop' ? d.shop : d.kind] || DOOR_ICON.house)[0], fn: () => enterInterior(d) };
   for (const fc of cars) if (fc.flipped && !fc.dead && !fc.burnT && nearXZ(fc.x, fc.z, 3.5)) return { label: 'ПЕРЕВЕРНУТЬ', icon: '🔄', fn: () => unflipCar(fc) };
   const bk = nearBusker(); if (bk) return { label: 'ДОНАТ 50₽', icon: '🎸', fn: donateBusker };
   const c = nearestCar(); if (c && !c.tumble) return { label: c.driver ? 'УГНАТЬ' : 'СЕСТЬ', icon: '🚗', fn: () => enterCar(c), car: c };
@@ -125,6 +126,7 @@ function updCamera(dt) {
   camera.position.lerp(camPos, Math.min(1, dt * (inCar ? 12 : 18)));
   camTgt.set(tx + fx * 2, ty + .1 - (pitch - .26) * 1.2, tz + fz * 2);
   camera.lookAt(camTgt);
+  if (P.drunkT > 0) { const k = Math.min(1, P.drunkT / 10); camera.rotateZ(Math.sin(GT.t * 1.1) * .09 * k); camera.position.y += Math.sin(GT.t * .8) * .25 * k; if (P.car) P.car.steer += Math.sin(GT.t * 1.3) * .25 * k; P.drunkT -= P.car ? dt : 0; }
   const fov = 62 + (inCar ? clamp(sp - 15, 0, 40) * .25 + (P.boost ? 8 : 0) : 0); if (Math.abs(camera.fov - fov) > .1) { camera.fov = lerp(camera.fov, fov, dt * 3); camera.updateProjectionMatrix(); }
 }
 
@@ -164,7 +166,7 @@ let playing = false, last = performance.now(), saveT = 0, fpsAcc = 0, fpsN = 0, 
 function step(dt) {
   if (paused || !playing) return;
   GT.t += dt;
-  const hideMk = CS.on; for (const m of doorMarkers) m.visible = !hideMk; if (P.inside) for (const sp of P.inside.spots) if (sp.mk) sp.mk.visible = !hideMk; objMarker.userData.hide = hideMk; if (hideMk) objMarker.visible = false;
+  const hideMk = CS.on; updDoorIcons(dt, hideMk); if (P.inside) for (const sp of P.inside.spots) if (sp.mk) sp.mk.visible = !hideMk; objMarker.userData.hide = hideMk; if (hideMk) objMarker.visible = false;
   if (CS.on) { if (P.car) { P.car.thr = 0; P.car.brake = 1; P.car.steer = 0; } crossEl.style.display = 'none'; actBtn.style.display = 'none'; curAct = null; }
   else if (!P.dead && !menuOpen) {
     if (P.car) updPlayerCar(dt); else updPlayerFoot(dt);
@@ -181,7 +183,6 @@ function step(dt) {
   if (hurtFlash > 0) { hurtFlash -= dt; if (hurtFlash <= 0) $('#flash').style.opacity = 0; }
   if (S.energy > 0) S.energy -= dt;
   if (streamCd > 0) streamCd -= dt;
-  for (const m of doorMarkers) m.rotation.y += dt;
   if (objMarker.visible) { objMarker.material.opacity = .3 + Math.sin(GT.t * 4) * .1; objMarker.rotation.y += dt * 2; objMarker.userData.ar.position.y = 3.2 + Math.sin(GT.t * 3) * .3; }
   if (S.wanted > 0) { const bl = police.seenT > 2 && Math.floor(GT.t * 3) % 2; $('#stars').style.opacity = bl ? .35 : 1; } else $('#stars').style.opacity = 1;
   if (flashLight.intensity > 0) flashLight.intensity = Math.max(0, flashLight.intensity - dt * 900);

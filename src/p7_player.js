@@ -24,7 +24,7 @@ TOD.t = S.tod || TOD.t;
 function save() { S.tod = TOD.t; try { localStorage.setItem('gm2save', JSON.stringify(S)); } catch (e) { } }
 
 /* =================== PLAYER =================== */
-const P = { x: 0, z: 0, y: 0, vy: 0, yaw: 0, speed: 0, car: null, inside: null, dead: false, kind: 'player', aimT: 0, fireCd: 0, downT: 0, h: null, air: false };
+const P = { getupT: 0, x: 0, z: 0, y: 0, vy: 0, yaw: 0, speed: 0, car: null, inside: null, dead: false, kind: 'player', aimT: 0, fireCd: 0, downT: 0, h: null, air: false };
 function buildPlayerModel() {
   const o = OUTFITS.find(o => o.id === S.outfit) || OUTFITS[0];
   if (P.h) removeHuman(P.h);
@@ -41,20 +41,21 @@ const input = { mx: 0, mz: 0, fire: false, jump: false, act: false, keys: {}, ga
 const SET = Object.assign({ carCtrl: isMobile ? 'buttons' : 'joy', sens: 1, vol: .8 }, JSON.parse(localStorage.getItem('gm2set') || '{}'));
 function saveSet() { localStorage.setItem('gm2set', JSON.stringify(SET)); document.body.classList.toggle('joycar', SET.carCtrl !== 'buttons'); if (master) master.gain.value = .7 * SET.vol; }
 document.body.classList.toggle('joycar', SET.carCtrl !== 'buttons');
+if (!isMobile) { document.body.classList.add('pc', 'unlocked'); document.addEventListener('pointerlockchange', () => document.body.classList.toggle('unlocked', !document.pointerLockElement)); }
 let camYaw = Math.PI, camPitch = .26, camDragT = 0, camDist = 0;
 const joyEl = $('#joy'), joyKnob = joyEl.firstElementChild;
 let joyId = null, joyO = { x: 0, y: 0 }, lookId = null, lookLast = null;
 const isBtn = e => e.target.closest && e.target.closest('.btn,#menu,#call,.scr');
 addEventListener('pointerdown', e => {
   if (isBtn(e) || !playing) return;
-  if (e.pointerType === 'mouse') { if (!document.pointerLockElement && !TEST) canvas.requestPointerLock?.(); else if (document.pointerLockElement) input.fire = true; return; }
+  if (e.pointerType === 'mouse') { if (!document.pointerLockElement && !TEST) canvas.requestPointerLock?.(); else if (document.pointerLockElement) { if (e.button === 2) input.aim = true; else input.fire = true; } return; }
   if (e.clientX < innerWidth * .45 && joyId === null && !(P.car && SET.carCtrl === 'buttons')) {
     joyId = e.pointerId; joyO = { x: e.clientX, y: e.clientY };
     joyEl.style.display = 'block'; joyEl.style.left = (e.clientX - 60) + 'px'; joyEl.style.top = (e.clientY - 60) + 'px';
   } else if (lookId === null) { lookId = e.pointerId; lookLast = { x: e.clientX, y: e.clientY }; }
 });
 addEventListener('pointermove', e => {
-  if (e.pointerType === 'mouse' && document.pointerLockElement) { camYaw -= e.movementX * .0042; camPitch = clamp(camPitch + e.movementY * .003, -.35, 1.1); camDragT = 1.5; return; }
+  if (e.pointerType === 'mouse' && document.pointerLockElement) { const k = (SET.sens || 1) * (P.aimT > 0 ? .6 : 1); camYaw -= e.movementX * .0036 * k; camPitch = clamp(camPitch + e.movementY * .0026 * k, -.35, 1.1); camDragT = 1.5; return; }
   if (e.pointerId === joyId) {
     let dx = e.clientX - joyO.x, dy = e.clientY - joyO.y; const d = Math.hypot(dx, dy), m = 50;
     if (d > m) { dx = dx / d * m; dy = dy / d * m; }
@@ -65,7 +66,7 @@ addEventListener('pointermove', e => {
   }
 });
 const endPtr = e => {
-  if (e.pointerType === 'mouse') input.fire = false;
+  if (e.pointerType === 'mouse') { if (e.button === 2) input.aim = false; else input.fire = false; }
   if (e.pointerId === joyId) { joyId = null; input.mx = input.mz = 0; joyEl.style.display = 'none'; joyKnob.style.transform = ''; }
   if (e.pointerId === lookId) lookId = null;
 };
@@ -93,17 +94,22 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyH') { sfx('horn'); hornT = .6; }
   if (e.code === 'KeyJ') input.fire = true;
   if (e.code === 'KeyT') jobButton();
-  if (e.code === 'Escape' || e.code === 'KeyP') openPause();
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (typeof bigEl !== 'undefined' && bigEl.style.display === 'flex') closeBigMap(); else openPause(); }
+  if (e.code === 'KeyM' || e.code === 'Tab') { e.preventDefault(); if (bigEl.style.display === 'flex') closeBigMap(); else openBigMap(); }
+  if (e.code === 'KeyG' && !P.car && !P.inside && !P.dead && P.downT <= 0) { knockPlayer(Math.sin(P.yaw) * 3, 2, Math.cos(P.yaw) * 3); } // ragdoll on demand
+  if (/^Digit[1-7]$/.test(e.code)) { const own = Object.keys(WEAPONS).filter(w => S.weapons[w]); const w = own[+e.code.slice(5) - 1]; if (w) { S.cur = w; sfx('click'); updHud(); } }
 });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('wheel', e => { if (playing && document.pointerLockElement) cycleWeapon(e.deltaY < 0 ? -1 : 1); }, { passive: true });
 addEventListener('keyup', e => { input.keys[e.code] = false; if (e.code === 'KeyJ') input.fire = false; });
 function readMove() {
   let mx = input.mx, mz = input.mz; const k = input.keys;
   if (k.KeyW || k.ArrowUp) mz = -1; if (k.KeyS || k.ArrowDown) mz = 1; if (k.KeyA || k.ArrowLeft) mx = -1; if (k.KeyD || k.ArrowRight) mx = 1;
   return { mx, mz };
 }
-function cycleWeapon() {
+function cycleWeapon(dir = 1) {
   const own = Object.keys(WEAPONS).filter(w => S.weapons[w]);
-  S.cur = own[(own.indexOf(S.cur) + 1) % own.length]; sfx('click'); updHud();
+  S.cur = own[(own.indexOf(S.cur) + dir + own.length) % own.length]; sfx('click'); updHud();
 }
 
 /* =================== PLAYER ON FOOT =================== */
@@ -117,23 +123,32 @@ function updPlayerFoot(dt) {
   }
   const { mx, mz } = readMove();
   const mag = Math.min(1, Math.hypot(mx, mz));
+  const sprint = input.keys.ShiftLeft || input.keys.ShiftRight || input.sprint;
+  const kb = input.keys.KeyW || input.keys.KeyA || input.keys.KeyS || input.keys.KeyD || input.keys.ArrowUp || input.keys.ArrowDown || input.keys.ArrowLeft || input.keys.ArrowRight;
   let sp = (S.energy > 0 ? 9.8 : 7.4) * mag; if (mag < .55) sp = mag * 3.2;
+  if (kb && !sprint) sp = Math.min(sp, 4.6); // PC: walk/jog by default, Shift = run
+  if (sprint && mag > .3) sp = (S.energy > 0 ? 11 : 9) * mag;
   if (P.getupT > 0) { P.getupT -= dt; sp = 0; if (P.getupT <= 0) h.anim.mode = 'idle'; }
+  if (P.drunkT > 0) { P.drunkT -= dt; sp *= .8; }
   if (sp > .1) {
-    const a = camYaw - Math.atan2(mx, -mz);
+    const a = camYaw - Math.atan2(mx, -mz) + (P.drunkT > 0 ? Math.sin(GT.t * 1.4) * .55 : 0);
     P.x += Math.sin(a) * sp * dt; P.z += Math.cos(a) * sp * dt;
     if (P.aimT <= 0) P.yaw += angDiff(P.yaw, a) * Math.min(1, dt * 12);
   }
+  if (input.aim && !P.car) { P.aimT = Math.max(P.aimT, .2); P.yaw = camYaw; }
   P.speed = sp;
   const gy = P.inside ? 0 : groundY(P.x, P.z);
-  if (input.jump && !P.air && P.getupT <= 0) { P.vy = 7.5; P.air = true; sfx('jump', .5); }
-  input.jump = false;
+  if (input.jump) { P.jumpBuf = .22; input.jump = false; }
+  P.jumpBuf = (P.jumpBuf || 0) - dt; P.coyote = P.air ? (P.coyote || 0) - dt : .12;
+  if (P.jumpBuf > 0 && (!P.air || P.coyote > 0) && !(P.getupT > 0) && P.vy <= .5) { P.vy = 7.5; P.air = true; P.coyote = 0; P.jumpBuf = 0; sfx('jump', .5); }
   P.vy -= 22 * dt; P.y += P.vy * dt;
-  if (P.y <= gy) { if (P.air && P.vy < -14) { hurtPlayer((-P.vy - 14) * 4); } P.y = gy; P.vy = 0; P.air = false; }
+  if (P.y <= gy) { if (P.air && P.vy < -14) { hurtPlayer((-P.vy - 14) * 4); if (P.vy < -16) knockPlayer(Math.sin(P.yaw) * 2, 1, Math.cos(P.yaw) * 2); } P.y = gy; P.vy = 0; P.air = false; }
   else if (P.y > gy + .35 && !P.air) P.air = true;
   if (!P.air && P.y > gy) P.y = gy;
   collideCircle(P, .38, P.y + .5);
-  for (const c of cars) { if (Math.abs(c.y - P.y) > 1.8) continue; const [lx, lz] = toLocal(c, P.x, P.z); const hw = c.T.W / 2 + .38, hl = c.T.L / 2 + .38; if (Math.abs(lx) < hw && Math.abs(lz) < hl) { if (hw - Math.abs(lx) < hl - Math.abs(lz)) { const [wx, wz] = toWorld(c, Math.sign(lx) * hw, lz); P.x = wx; P.z = wz; } else { const [wx, wz] = toWorld(c, lx, Math.sign(lz) * hl); P.x = wx; P.z = wz; } } }
+  for (const c of cars) { if (Math.abs(c.y - P.y) > 1.8) continue; const [lx, lz] = toLocal(c, P.x, P.z); const hw = c.T.W / 2 + .38, hl = c.T.L / 2 + .38; if (Math.abs(lx) < hw && Math.abs(lz) < hl) {
+    { const rx = P.x - c.x, rz = P.z - c.z, vpx = c.vx + c.w * rz, vpz = c.vz - c.w * rx, csp = Math.hypot(vpx, vpz);
+      if (csp > 4.5 && !c.dead) { hurtPlayer(csp * (csp > 12 ? 3.2 : 1.6)); knockPlayer(vpx * 1.1, 2.5 + csp * .22, vpz * 1.1); c.vx *= .9; c.vz *= .9; sfx('thud', 1); shakeT = .4; if (c.driver === 'npc' && c.dh) bubble(c, pick(['Ой! Мелстрой!', 'Куда прёшь?!', 'Я не видел!']), 1.6); return; } } if (hw - Math.abs(lx) < hl - Math.abs(lz)) { const [wx, wz] = toWorld(c, Math.sign(lx) * hw, lz); P.x = wx; P.z = wz; } else { const [wx, wz] = toWorld(c, lx, Math.sign(lz) * hl); P.x = wx; P.z = wz; } } }
   if (!P.inside) { P.x = clamp(P.x, -LIMIT, LIMIT); P.z = clamp(P.z, -LIMIT, LIMIT); footVsProps(); }
   P.aimT -= dt;
   const A = h.anim; A.speed = P.air ? 0 : sp; A.mode = P.air ? 'air' : P.getupT > 0 ? 'getup' : A.throwT > 0 ? 'throw' : 'idle'; if (A.throwT > 0) A.throwT -= dt; A.weapon = S.cur; A.aim = P.aimT > 0 ? 1 : 0; A.pitch = clamp(-(camPitch - .26) * .8, -.6, .6);

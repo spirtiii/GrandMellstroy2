@@ -494,8 +494,8 @@ const treeSpots = [], parkSpots = [], pickupSpots = [];
 
 const sideB = new GeoBatch(), sideTopB = new GeoBatch(), curbB = new GeoBatch();
 const facB = PALETTES.map(() => new GeoBatch()), shopB = new GeoBatch(), roofB = new GeoBatch(), parapetB = new GeoBatch(), roofStuff = new GeoBatch();
-function building(x0, x1, z0, z1, h, pal, shopFloor) {
-  if (shopFloor) { shopB.boxSides(x0, x1, 0, 3.5, z0, z1, 16, 3.5); facB[pal].boxSides(x0, x1, 3.5, h, z0, z1, 16, 14); }
+function building(x0, x1, z0, z1, h, pal, shopFloor, sv = 0) {
+  if (shopFloor) { const u0 = shopB.uv.length; shopB.boxSides(x0, x1, 0, 3.5, z0, z1, 16, 14); for (let i = u0 + 1; i < shopB.uv.length; i += 2) shopB.uv[i] += sv * .25; facB[pal].boxSides(x0, x1, 3.5, h, z0, z1, 16, 14); }
   else facB[pal].boxSides(x0, x1, 0, h, z0, z1, 16, 14);
   roofB.top(x0, x1, h, z0, z1);
   const t = .35; parapetB.box(x0, x1, h, h + .8, z0, z0 + t); parapetB.box(x0, x1, h, h + .8, z1 - t, z1); parapetB.box(x0, x0 + t, h, h + .8, z0, z1); parapetB.box(x1 - t, x1, h, h + .8, z0, z1);
@@ -512,18 +512,28 @@ function facadeDoor(x0, x1, z0, z1, side, kind, name, extra, off = 0) {
   return addDoor(x1 + .9, cz, 1, 0, kind, name, extra);
 }
 const SHOPFAC = [], LOTS = []; // v10: shop-floor facades (signs) and all lots (street plates, roof signs)
+// v: shopfront style (0 grocery photo, 1 dark cladding + shelves, 2 brick cafe, 3 white boutique), dv: door frame (0 green, 1 red, 2 black, 3 white), w: how often
 const SHOPK = [
-  { id: 'store', name: 'Продукты 24', sign: '🛒 ПРОДУКТЫ 24', bg: '#2e7d32', fg: '#fff', door: 0x1b5e20 },
-  { id: 'pharm', name: 'Аптека', sign: '✚ АПТЕКА', bg: '#ffffff', fg: '#2e7d32', door: 0xe0f2f1 },
-  { id: 'cafe', name: 'Кафе «Пельмешка»', sign: '🥟 КАФЕ «ПЕЛЬМЕШКА»', bg: '#6d4c41', fg: '#ffe0b2', door: 0x6d4c41 },
-  { id: 'bar', name: 'Бар «Рюмочная»', sign: '🍺 РЮМОЧНАЯ', bg: '#4a148c', fg: '#ffd54f', door: 0x311b92 },
-  { id: 'store', name: 'Универсам', sign: '🛍 УНИВЕРСАМ', bg: '#c62828', fg: '#fff', door: 0xb71c1c },
-  { id: 'flowers', name: 'Цветы 24', sign: '🌷 ЦВЕТЫ 24', bg: '#ad1457', fg: '#fff', door: 0x880e4f },
-  { id: 'phone', name: 'Салон связи', sign: '📱 САЛОН СВЯЗИ', bg: '#1565c0', fg: '#fff', door: 0x0d47a1 },
-  { id: 'pawn', name: 'Ломбард «Золотой»', sign: '💍 ЛОМБАРД', bg: '#212121', fg: '#ffd54f', door: 0x212121 },
-  { id: 'barber', name: 'Барбершоп «Борода»', sign: '✂ БАРБЕРШОП', bg: '#3e2723', fg: '#ffcc80', door: 0x3e2723 },
-  { id: 'bakery', name: 'Пекарня', sign: '🥐 ПЕКАРНЯ', bg: '#ffb300', fg: '#3e2723', door: 0x6d4c41 },
+  { id: 'store', name: 'Продукты 24', sign: '🛒 ПРОДУКТЫ 24', bg: '#2e7d32', fg: '#fff', door: 0x1b5e20, v: 0, dv: 0, w: 1.2 },
+  { id: 'pharm', name: 'Аптека', sign: '✚ АПТЕКА', bg: '#ffffff', fg: '#2e7d32', door: 0xe0f2f1, v: 3, dv: 3, w: 1 },
+  { id: 'cafe', name: 'Кафе «Пельмешка»', sign: '🥟 КАФЕ «ПЕЛЬМЕШКА»', bg: '#6d4c41', fg: '#ffe0b2', door: 0x6d4c41, v: 2, dv: 1, w: .8 },
+  { id: 'bar', name: 'Бар «Рюмочная»', sign: '🍺 РЮМОЧНАЯ', bg: '#4a148c', fg: '#ffd54f', door: 0x311b92, v: 2, dv: 2, w: .6 },
+  { id: 'store', name: 'Универсам', sign: '🛍 УНИВЕРСАМ', bg: '#c62828', fg: '#fff', door: 0xb71c1c, v: 0, dv: 1, w: .8 },
+  { id: 'flowers', name: 'Цветы 24', sign: '🌷 ЦВЕТЫ 24', bg: '#ad1457', fg: '#fff', door: 0x880e4f, v: 3, dv: 3, w: .7 },
+  { id: 'phone', name: 'Салон связи', sign: '📱 САЛОН СВЯЗИ', bg: '#1565c0', fg: '#fff', door: 0x0d47a1, v: 1, dv: 3, w: .7 },
+  { id: 'pawn', name: 'Ломбард «Золотой»', sign: '💍 ЛОМБАРД', bg: '#212121', fg: '#ffd54f', door: 0x212121, v: 1, dv: 2, w: .6 },
+  { id: 'barber', name: 'Барбершоп «Борода»', sign: '✂ БАРБЕРШОП', bg: '#3e2723', fg: '#ffcc80', door: 0x3e2723, v: 2, dv: 2, w: .6 },
+  { id: 'bakery', name: 'Пекарня', sign: '🥐 ПЕКАРНЯ', bg: '#ffb300', fg: '#3e2723', door: 0x6d4c41, v: 2, dv: 1, w: .8 },
+  { id: 'sushi', name: 'Суши «Самурай»', sign: '🍣 СУШИ «САМУРАЙ»', bg: '#111', fg: '#ff5252', door: 0x111111, v: 1, dv: 2, w: .6 },
+  { id: 'pet', name: 'Зоомагазин «Хвост»', sign: '🐾 ЗООМАГАЗИН «ХВОСТ»', bg: '#ff8f00', fg: '#fff', door: 0xff8f00, v: 1, dv: 0, w: .6 },
+  { id: 'tech', name: 'Электроника «Мегавольт»', sign: '🔌 МЕГАВОЛЬТ', bg: '#ffeb3b', fg: '#0d47a1', door: 0xffeb3b, v: 3, dv: 3, w: .7 },
+  // gun shops: each has its own stock, prices and owner
+  { id: 'guns', name: 'Ствол-Маркет', sign: '🔫 СТВОЛ-МАРКЕТ', bg: '#212121', fg: '#ff5252', door: 0x212121, v: 1, dv: 2, w: .9, gun: { mult: 1.1, hello: 'Охранник: «Всё легально. Почти»' } },
+  { id: 'guns', name: 'Охотник и рыболов', sign: '🎯 ОХОТНИК И РЫБОЛОВ', bg: '#33691e', fg: '#fff', door: 0x33691e, v: 2, dv: 0, w: .8, gun: { mult: .85, stock: ['pistol', 'shotgun'], hello: 'Дед Егор: «На утку брать будешь? На какую утку…»' } },
+  { id: 'guns', name: 'Армейский склад', sign: '🪖 АРМЕЙСКИЙ СКЛАД', bg: '#4e5b31', fg: '#ffeb3b', door: 0x4e5b31, v: 1, dv: 2, w: .8, gun: { mult: 1.25, stock: ['uzi', 'shotgun', 'rpg'], hello: 'Прапорщик: «Списанное. С армии. Не спрашивай»' } },
+  { id: 'guns', name: 'Тир «Меткий»', sign: '🎯 ТИР «МЕТКИЙ»', bg: '#b71c1c', fg: '#fff', door: 0xb71c1c, v: 0, dv: 1, w: .6, gun: { mult: 1, stock: ['pistol', 'uzi'], hello: 'Инструктор: «Сначала в тире, потом на район»' } },
 ];
+function pickShop() { let t = 0; for (const k of SHOPK) t += k.w; let x = Math.random() * t; for (const k of SHOPK) if ((x -= k.w) <= 0) return k; return SHOPK[0]; }
 function addSign(d, text, bg, fg, w = 10, y = 5.2) {
   const key = text + bg + fg; const mat = _signCache[key] || (_signCache[key] = new THREE.MeshBasicMaterial({ map: signTex(text, bg, fg) }));
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), mat);
@@ -533,17 +543,17 @@ function addSign(d, text, bg, fg, w = 10, y = 5.2) {
 const DOORI = [];
 function doorMesh(d, col = 0x5d4037) { DOORI.push([d, col]); }
 // v10: entrances use photo textures — metal door of a panel house / glass door of a shop, a canopy and a lamp above
-const doorShopMat = new THREE.MeshLambertMaterial({ map: TX('door_shop.jpg', 1, true), emissiveMap: TX('door_shop.jpg', 1, true), emissive: 0xffffff, emissiveIntensity: 0 });
+const doorShopMats = ['', '1', '2', '3'].map(k => new THREE.MeshLambertMaterial({ map: TX(`door_shop${k}.jpg`, 1, true), emissiveMap: TX(`door_shop${k}.jpg`, 1, true), emissive: 0xffffff, emissiveIntensity: 0 }));
 const doorHouseMat = new THREE.MeshLambertMaterial({ map: TX('door_house.jpg', 1, true) });
 const canopyMat = new THREE.MeshLambertMaterial({ map: TX('canopy.jpg', 1, true), color: 0xcfcfcf });
 const doorLampMat = new THREE.MeshBasicMaterial({ color: 0x555555 });
 function setEmis(m, v) { m.emissiveIntensity = v; const s = stdCache.get(m); if (s) s.emissiveIntensity = v; }
-nightListeners.push(n => { setEmis(doorShopMat, n * .55); doorLampMat.color.setRGB(.33 + n * .67, .33 + n * .6, .33 + n * .4); });
+nightListeners.push(n => { for (const m of doorShopMats) setEmis(m, n * .55); doorLampMat.color.setRGB(.33 + n * .67, .33 + n * .6, .33 + n * .4); });
 function buildDoorMeshes() {
   const shopD = DOORI.filter(([d]) => d.kind === 'shop'), houseD = DOORI.filter(([d]) => d.kind !== 'shop'), n = DOORI.length;
   const mk = (geo, mat, k) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, k)); m.count = k; m.castShadow = false; m.receiveShadow = true; city.add(m); return m; };
   const dg = new THREE.BoxGeometry(2.2, 3, .1);
-  const sm = mk(dg, doorShopMat, shopD.length), hm = mk(dg, doorHouseMat, houseD.length);
+  const sms = doorShopMats.map((m, k) => mk(dg, m, shopD.filter(([d]) => (d.dv || 0) === k).length)), hm = mk(dg, doorHouseMat, houseD.length);
   const cm = mk(new THREE.BoxGeometry(2.9, .14, 1.35), canopyMat, n), lm = mk(new THREE.BoxGeometry(.32, .2, .14), doorLampMat, n);
   cm.castShadow = true;
   const q = new THREE.Quaternion(), qc = new THREE.Quaternion(), up = V3(1, 0, 0), yax = V3(0, 1, 0), one = V3(1, 1, 1), M = new THREE.Matrix4(), C = new THREE.Color(), W = new THREE.Color(1, 1, 1);
@@ -552,7 +562,7 @@ function buildDoorMeshes() {
     M.compose(V3(d.x - d.nx * .86, 1.62, d.z - d.nz * .86), q, one); mesh.setMatrixAt(i, M);
     mesh.setColorAt(i, d.kind === 'shop' ? W : C.setHex(col).lerp(W, .6));
   });
-  put(sm, shopD); put(hm, houseD);
+  sms.forEach((m, k) => put(m, shopD.filter(([d]) => (d.dv || 0) === k))); put(hm, houseD);
   DOORI.forEach(([d], i) => {
     q.setFromAxisAngle(yax, Math.atan2(d.nx, d.nz)); qc.setFromAxisAngle(up, .1); qc.premultiply(q);
     M.compose(V3(d.x - d.nx * .2, 3.45, d.z - d.nz * .2), qc, one); cm.setMatrixAt(i, M);
@@ -635,7 +645,8 @@ for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) {
     const pal = sp === 'police' ? 4 : sp === 'hospital' ? 7 : gangZone(X0, Z0) ? pick([2, 4, 8]) : h > 35 ? pick([6, 2, 4, 7]) : irand(0, PALETTES.length - 1);
     const shopFloor = !sp && h >= 7 && Math.random() < (nearCenter < 3.5 ? .92 : .65);
     LOTS.push({ x0, x1, z0, z1, h, sides, bx, bz, sp });
-    building(x0, x1, z0, z1, h, pal, shopFloor);
+    const kinds = shopFloor ? [pickShop(), pickShop(), pickShop()] : null;
+    building(x0, x1, z0, z1, h, pal, shopFloor, kinds ? kinds[0].v : 0);
     if (sp === 'guns') { const d = facadeDoor(x0, x1, z0, z1, side, 'shop', 'Пушки у Палыча', { shop: 'guns' }); doorMesh(d); addSign(d, '🔫 ПУШКИ У ПАЛЫЧА', '#212121', '#ff5252'); POI.guns = d; }
     else if (sp === 'shaurma') { const d = facadeDoor(x0, x1, z0, z1, side, 'shop', 'Шаурма у Ашота', { shop: 'food' }); doorMesh(d); addSign(d, '🌯 ШАУРМА У АШОТА', '#ffeb3b', '#bf360c'); POI.shaurma = d; }
     else if (sp === 'cars') { const d = facadeDoor(x0, x1, z0, z1, side, 'shop', 'Мелстрой Моторс', { shop: 'cars' }); doorMesh(d, 0x90caf9); addSign(d, 'МЕЛСТРОЙ МОТОРС', '#0d47a1', '#fff'); POI.cars = d; }
@@ -650,7 +661,7 @@ for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) {
       for (let i = 0; i < nS; i++) {
         const sd = sl[i % sl.length], len = sd === 'N' || sd === 'S' ? x1 - x0 : z1 - z0, off = i >= sl.length ? .3 : nS > 1 && len > 22 ? rand(-.28, .28) : 0;
         if (i >= sl.length && len < 26) break;
-        const k = pick(SHOPK); const d = facadeDoor(x0, x1, z0, z1, sd, 'shop', k.name, { shop: k.id }, off); doorMesh(d, k.door); d.sign = SHOPK.indexOf(k); F.doors.push(d);
+        const k = kinds[i]; const d = facadeDoor(x0, x1, z0, z1, sd, 'shop', k.name, { shop: k.id, gun: k.gun, dv: k.dv }, off); doorMesh(d, k.door); d.sign = SHOPK.indexOf(k); F.doors.push(d);
       }
       SHOPFAC.push(F);
     }
@@ -964,7 +975,7 @@ function makeMarker(col = 0xffd54a, r = 1.6) {
   scene.add(m); return m;
 }
 // floating entrance icons: a small pool of sprites follows the nearest doors
-const DOOR_ICON = { house: ['🚪', 'ПОДЪЕЗД', '#9ccc65'], mansion: ['🏰', 'ДОМОЙ', '#ffd54a'], police: ['🚓', 'ПОЛИЦИЯ', '#64b5f6'], hospital: ['✚', 'БОЛЬНИЦА', '#ef5350'], guns: ['🔫', 'ОРУЖИЕ', '#ff5252'], food: ['🌯', 'ШАУРМА', '#ffeb3b'], cars: ['🚗', 'АВТОСАЛОН', '#90caf9'], clothes: ['👕', 'ОДЕЖДА', '#f48fb1'], store: ['🛒', 'МАГАЗИН', '#66bb6a'], pharm: ['💊', 'АПТЕКА', '#a5d6a7'], cafe: ['🥟', 'КАФЕ', '#ffcc80'], bar: ['🍺', 'БАР', '#ce93d8'], flowers: ['🌷', 'ЦВЕТЫ', '#f48fb1'], phone: ['📱', 'СВЯЗЬ', '#64b5f6'], pawn: ['💍', 'ЛОМБАРД', '#ffd54f'], barber: ['✂️', 'БАРБЕР', '#bcaaa4'], bakery: ['🥐', 'ПЕКАРНЯ', '#ffcc80'] };
+const DOOR_ICON = { house: ['🚪', 'ПОДЪЕЗД', '#9ccc65'], mansion: ['🏰', 'ДОМОЙ', '#ffd54a'], police: ['🚓', 'ПОЛИЦИЯ', '#64b5f6'], hospital: ['✚', 'БОЛЬНИЦА', '#ef5350'], guns: ['🔫', 'ОРУЖИЕ', '#ff5252'], food: ['🌯', 'ШАУРМА', '#ffeb3b'], cars: ['🚗', 'АВТОСАЛОН', '#90caf9'], clothes: ['👕', 'ОДЕЖДА', '#f48fb1'], store: ['🛒', 'МАГАЗИН', '#66bb6a'], pharm: ['💊', 'АПТЕКА', '#a5d6a7'], cafe: ['🥟', 'КАФЕ', '#ffcc80'], bar: ['🍺', 'БАР', '#ce93d8'], flowers: ['🌷', 'ЦВЕТЫ', '#f48fb1'], phone: ['📱', 'СВЯЗЬ', '#64b5f6'], pawn: ['💍', 'ЛОМБАРД', '#ffd54f'], barber: ['✂️', 'БАРБЕР', '#bcaaa4'], bakery: ['🥐', 'ПЕКАРНЯ', '#ffcc80'], sushi: ['🍣', 'СУШИ', '#ff8a80'], pet: ['🐾', 'ЗОО', '#ffb74d'], tech: ['🔌', 'ТЕХНИКА', '#fff176'] };
 const _iconTex = {};
 function doorIconTex(k) {
   if (_iconTex[k]) return _iconTex[k];
@@ -1561,7 +1572,7 @@ function makeCar(type, col) {
   const body = new THREE.Mesh(bodyGeo, bodyMat); body.castShadow = true; body.receiveShadow = true; vis.add(body);
   const panels = G0.panels.map(pd => {
     const piv = new THREE.Group(); piv.position.set(...pd.piv); vis.add(piv);
-    const geo = pd.geo.clone(); const m = new THREE.Mesh(geo, bodyMat); m.castShadow = false; piv.add(m);
+    const geo = pd.geo.clone(); const m = new THREE.Mesh(geo, bodyMat); m.castShadow = false; m.renderOrder = 1; piv.add(m); // drawn after the body: on 16-bit depth phones the overlay used to flicker
     const hole = new THREE.Mesh(pd.hole, pd.name === 'hood' ? engineMat : holeMat); hole.visible = false; vis.add(hole);
     return { ...pd, pivot: piv, mesh: m, holeM: hole, orig: geo.attributes.position.array.slice(), hp: pd.kind === 'side' ? 70 : 60, ang: 0, loose: false, off: false, lz: (pd.z0 + pd.z1) / 2, lx: pd.side * T.W / 2 };
   });
@@ -1920,10 +1931,10 @@ const _cq = new THREE.Quaternion(), _ce = new THREE.Euler(), _we = new THREE.Eul
 let wheelI = 0;
 const LOD_D = isMobile ? 34 : 48;
 function placeCar(c, dt) {
-  const md = Math.abs(c.x - camera.position.x) + Math.abs(c.z - camera.position.z), near = md < 230;
+  const md = Math.abs(c.x - camera.position.x) + Math.abs(c.z - camera.position.z), near = c.g.visible ? md < 240 : md < 230;
   c.g.visible = near;
   // LOD: far cars draw only the body (panels are an exact overlay of it), no small parts, no shadow
-  const det = md < LOD_D;
+  const det = c.det ? md < LOD_D + 5 : md < LOD_D; // hysteresis: no toggling every frame at the border
   if (c.det !== det) { c.det = det; for (const pn of c.panels) pn.pivot.visible = det; for (const m of c.mirrors) if (m.parent === c.vis) m.visible = det; if (c.fb.parent === c.vis) c.fb.visible = det; if (c.rbm.parent === c.vis) c.rbm.visible = det; }
   const sh = md < (isMobile ? 50 : 80); if (c.body.castShadow !== sh) c.body.castShadow = sh;
   if (c.tumble) { c.g.position.set(c.x, c.y + c.com, c.z); c.g.quaternion.copy(c.q); c.vis.position.y = -c.com; c.vis.rotation.set(0, 0, 0); }
@@ -3082,7 +3093,7 @@ function buildInterior(d) {
   const X = 3000 + d.id * 70, Z = 3000;
   const grp = new THREE.Group(); scene.add(grp);
   const floorMat = kind === 'house' ? pbr('wood', { rep: 1, rough: .55 }) : pbr('tiles', { rep: 1, rough: .25, color: kind === 'mansion' ? 0xffffff : 0xdfe6ea });
-  const wallCol = kind === 'mansion' ? 0xfff8e1 : kind === 'shop' ? ({ guns: 0x546e7a, food: 0xfff176, cars: 0xe3f2fd, clothes: 0xf8bbd0, store: 0xe8f5e9, pharm: 0xfafafa, cafe: 0xffe0b2, bar: 0x4527a0, flowers: 0xfce4ec, phone: 0xeceff1, pawn: 0xfff8e1, barber: 0x3e2723, bakery: 0xffecb3 })[d.shop] : kind === 'police' ? 0xbbdefb : kind === 'hospital' ? 0xe0f2f1 : pick([0xd7ccc8, 0xc5e1a5, 0xb3e5fc, 0xffe0b2, 0xe1bee7]);
+  const wallCol = kind === 'mansion' ? 0xfff8e1 : kind === 'shop' ? ({ guns: 0x546e7a, food: 0xfff176, cars: 0xe3f2fd, clothes: 0xf8bbd0, store: 0xe8f5e9, pharm: 0xfafafa, cafe: 0xffe0b2, bar: 0x4527a0, flowers: 0xfce4ec, phone: 0xeceff1, pawn: 0xfff8e1, barber: 0x3e2723, bakery: 0xffecb3, sushi: 0x212121, pet: 0xfff3e0, tech: 0xe3f2fd })[d.shop] : kind === 'police' ? 0xbbdefb : kind === 'hospital' ? 0xe0f2f1 : pick([0xd7ccc8, 0xc5e1a5, 0xb3e5fc, 0xffe0b2, 0xe1bee7]);
   const flg = new THREE.PlaneGeometry(W, D); { const uv = flg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * W / 4, uv.getY(i) * D / 4); } const fl = new THREE.Mesh(flg, floorMat); fl.rotation.x = -Math.PI / 2; fl.position.set(X, 0, Z); fl.receiveShadow = true; grp.add(fl);
   const ce = new THREE.Mesh(new THREE.PlaneGeometry(W, D), lam(0xfafafa)); ce.rotation.x = Math.PI / 2; ce.position.set(X, H, Z); grp.add(ce);
   const wall = (x0, x1, z0, z1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, H, z1 - z0), lam(wallCol)); m.position.set((x0 + x1) / 2, H / 2, (z0 + z1) / 2); m.receiveShadow = true; grp.add(m); addBox(x0, x1, z0, z1, 99); };
@@ -3119,7 +3130,7 @@ function buildInterior(d) {
     fpart(cnt, rboxGeo(.45, .3, .4, .04), fmat('plain', 0x37474f), 2, 1.25, 0); fpart(cnt, new THREE.BoxGeometry(.4, .25, .02), new THREE.MeshBasicMaterial({ color: 0x4caf50 }), 2, 1.5, -.1);
     cnt.userData.size = [W - 6, .9]; placeF(grp, cnt, X, Z, 0, -D / 2 + 3, 0);
     const clerk = makeHuman({ shirt: d.shop === 'guns' ? 0x33691e : d.shop === 'food' ? 0xffffff : 0x1565c0, rand: true, apron: d.shop === 'food' }); clerk.root.position.set(X, 0, Z - D / 2 + 1.8); npcs.push(clerk);
-    const goods = d.shop === 'food' || d.shop === 'store' || d.shop === 'pharm' || d.shop === 'bakery' || d.shop === 'flowers' ? 'food' : d.shop === 'guns' || d.shop === 'bar' ? 'guns' : 'books';
+    const goods = d.shop === 'food' || d.shop === 'store' || d.shop === 'pharm' || d.shop === 'bakery' || d.shop === 'flowers' || d.shop === 'sushi' || d.shop === 'pet' ? 'food' : d.shop === 'guns' || d.shop === 'bar' ? 'guns' : 'books';
     for (let i = 0; i < 4; i++) placeF(grp, fShelf(2.4, 2.4, goods), X, Z, -W / 2 + 2 + i * 3.6, -D / 2 + .35, 0);
     if (d.shop === 'food') { for (let i = 0; i < 2; i++) { const fr = new THREE.Group(); fpart(fr, rboxGeo(1.2, 2, .7, .03), fmat('gloss', 0xeceff1), 0, 1, 0); const gl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.7), new THREE.MeshBasicMaterial({ color: 0xb3e5fc, transparent: true, opacity: .55 })); gl.position.set(0, 1.05, .36); fr.add(gl); for (let k = 0; k < 12; k++) fpart(fr, new THREE.CylinderGeometry(.04, .04, .25, 6), fmat('plain', pick([0xd32f2f, 0x43a047, 0xffb300, 0x1565c0])), -.4 + (k % 6) * .16, .5 + Math.floor(k / 6) * .55, .1); fr.userData.size = [1.2, .7]; placeF(grp, fr, X, Z, -W / 2 + .4, 1 + i * 1.4, Math.PI / 2); } }
     for (let i = 0; i < 2; i++) placeF(grp, fShelf(2.6, 1.4, goods), X, Z, -2 + i * 4, 2.2, 0);
@@ -3129,7 +3140,7 @@ function buildInterior(d) {
     if (d.shop === 'cars') { const show = makeCar('gt'); scene.remove(show.g); show.g.position.set(X + 3.5, 0, Z + 1); show.g.rotation.y = .6; grp.add(show.g); addBox(X + 2, X + 5, Z - 1.5, Z + 3.5, 2); }
     if (d.shop === 'guns') for (let i = 0; i < 5; i++) box(.15, .3, .9, -W / 2 + 2 + i * 2.4, -D / 2 + .75, 0x212121, 1.5, false);
     if (d.shop === 'clothes') for (let i = 0; i < 3; i++) { const rk = new THREE.Group(); fpart(rk, new THREE.BoxGeometry(1.6, .03, .03), fmat('metal', 0xbdbdbd), 0, 1.5, 0); for (const sd of [-1, 1]) fpart(rk, new THREE.BoxGeometry(.03, 1.5, .03), fmat('metal', 0xbdbdbd), sd * .8, .75, 0); for (let k = 0; k < 7; k++) fpart(rk, rboxGeo(.12, .8, .5, .04), fmat('fabric', pick([0xec407a, 0x29b6f6, 0xffee58, 0x212121, 0xf5f5f5, 0x8e24aa])), -.6 + k * .2, 1.05, 0); rk.userData.size = [1.6, .5]; placeF(grp, rk, X, Z, -4 + i * 4, -1, 0); }
-    spots.push({ x: X, z: Z - D / 2 + 4.1, label: 'КУПИТЬ', icon: '🛒', fn: () => openShop(d.shop) });
+    spots.push({ x: X, z: Z - D / 2 + 4.1, label: 'КУПИТЬ', icon: '🛒', fn: () => openShop(d.shop, d) });
   } else if (kind === 'police') {
     const desk = new THREE.Group(); fpart(desk, rboxGeo(5, 1.1, .9, .03), fmat('wood', 0x37474f), 0, .55, 0); desk.userData.size = [5, .9]; placeF(grp, desk, X, Z, 0, -1, 0);
     const cop = makeHuman({ shirt: 0x1a3d7c, pants: 0x14213d, cap: 0x14213d, shoe: 0x111111, top: 14 }); cop.root.position.set(X, 0, Z - 2.2); npcs.push(cop);
@@ -3227,24 +3238,26 @@ function showMenu(title, sub, items) {
 }
 function closeMenu() { menuOpen = false; menuEl.style.display = 'none'; }
 const buy = (price, fn) => () => { if (S.money < price) return 'Не хватает денег, шеф'; S.money -= price; sfx('cash'); fn(); updHud(); save(); return 'keep'; };
-function openShop(kind) {
+function openShop(kind, d) {
   if (kind === 'guns') {
-    const items = [];
+    // every gun shop is different: its own owner, stock and prices
+    const G = (d && d.gun) || {}, M = G.mult || 1, pr = v => Math.round(v * M / 10) * 10, items = [], again = () => openShop('guns', d);
     for (const [id, W] of Object.entries(WEAPONS)) {
-      if (id === 'fist') continue;
-      if (!S.weapons[id]) items.push([`${W.icon} ${W.name}`, fmt(W.price) + ' ₽', buy(W.price, () => { S.weapons[id] = 1; if (W.ammoPack) S.ammo[id] = (S.ammo[id] || 0) + W.ammoPack; S.cur = id; toast(`Купил: <b>${W.name}</b>`, 'good'); openShop('guns'); })]);
-      else if (W.ammoPack) items.push([`${W.icon} Патроны: ${W.name} (+${W.ammoPack})`, fmt(W.ammoPrice) + ' ₽', buy(W.ammoPrice, () => { S.ammo[id] += W.ammoPack; openShop('guns'); })]);
+      if (id === 'fist' || !W.price || (G.stock && !G.stock.includes(id))) continue;
+      if (!S.weapons[id]) items.push([`${W.icon} ${W.name}`, fmt(pr(W.price)) + ' ₽', buy(pr(W.price), () => { S.weapons[id] = 1; if (W.ammoPack) S.ammo[id] = (S.ammo[id] || 0) + W.ammoPack; S.cur = id; toast(`Купил: <b>${W.name}</b>`, 'good'); again(); })]);
+      else if (W.ammoPack) items.push([`${W.icon} Патроны: ${W.name} (+${W.ammoPack})`, fmt(pr(W.ammoPrice)) + ' ₽', buy(pr(W.ammoPrice), () => { S.ammo[id] += W.ammoPack; again(); })]);
     }
-    items.push(['🦺 Бронежилет', '1 500 ₽', buy(1500, () => { S.armor = 100; openShop('guns'); })]);
+    if (!G.stock || G.stock.includes('rpg') || M > 1) items.push(['🦺 Бронежилет', fmt(pr(1500)) + ' ₽', buy(pr(1500), () => { S.armor = 100; updHud(); again(); })]);
+    if (M < 1) items.push(['🧢 Камуфляжная кепка', '200 ₽', buy(200, () => { hype(3, 'fan'); toast('🧢 Теперь ты охотник. Чат: «МЕЛСТРОЙ НА УТИНОЙ ОХОТЕ»', 'good', 1800); })]);
     items.push(['Уйти', '', () => { }]);
-    showMenu('Пушки у Палыча', 'Палыч: «Лицензия? Какая лицензия? Ты ж Мелстрой»', items);
+    showMenu(d && d.gun ? d.name : 'Пушки у Палыча', G.hello || 'Палыч: «Лицензия? Какая лицензия? Ты ж Мелстрой»', items);
   } else if (kind === 'food') {
     showMenu('Шаурма у Ашота', 'Ашот: «Брат, для тебя — с двойным соусом»', [
       ['🌯 Шаурма', '100 ₽', buy(100, () => { S.hp = Math.min(100, S.hp + 40); toast('Ням. +40 HP', 'good', 1200); })],
       ['🌯🌯 Шаурма XXL', '180 ₽', buy(180, () => { S.hp = 100; toast('Ты съел шаурму размером с Гелик. HP полное', 'good', 1600); })],
       ['⚡ «Мелстрой Энерджи»', '80 ₽', buy(80, () => { S.energy = 60; toast('Бежишь быстрее 60 секунд', 'good', 1500); })],
       ['Уйти', '', () => { }]]);
-  } else if (['store', 'pharm', 'cafe', 'bar', 'flowers', 'phone', 'pawn', 'barber', 'bakery'].includes(kind)) {
+  } else if (['store', 'pharm', 'cafe', 'bar', 'flowers', 'phone', 'pawn', 'barber', 'bakery', 'sushi', 'pet', 'tech'].includes(kind)) {
     const H = (price, hp, msg) => buy(price, () => { S.hp = Math.min(100, S.hp + hp); toast(msg + ` +${hp} HP`, 'good', 1300); updHud(); openShop(kind); });
     const D = (price, t, msg) => buy(price, () => { P.drunkT = (P.drunkT || 0) + t; if (P.drunkT > 20) ach('drunk'); S.hp = Math.min(100, S.hp + 10); hype(t / 6, 'fan'); toast(msg, 'good', 1800); });
     const menus = {
@@ -3256,6 +3269,9 @@ function openShop(kind) {
       phone: ['Салон связи', 'Консультант: «Вам айфон или тоже айфон?»', [['🔋 Повербанк', '1 500 ₽', buy(1500, () => { streamCd = 0; toast('🔋 Заряд 100% — можно сразу стримить', 'good', 1800); })], ['🎧 Наушники', '3 000 ₽', buy(3000, () => { hype(6, 'fan'); toast('🎧 Звук на стриме стал лучше', 'good', 1500); })], ['📱 Новый айфон', '120 000 ₽', buy(120000, () => { S.subs += 2500; hype(30, 'fan'); chatMsg('АЙФОН ЗА 120К?? ЖИРНО 📱', 'hot'); })]]],
       pawn: ['Ломбард «Золотой»', 'Оценщик: «Цепь — китай, но возьму»', [['💍 Сдать цепь', '+3 000 ₽', () => { if (S.pawnDay === S.day) return toast('Оценщик: «Ты сегодня уже сдавал. Завтра приходи»', 'bad', 1800); S.pawnDay = S.day; S.money += 3000; sfx('cash'); updHud(); save(); toast('💍 +3 000 ₽. Чат: «ПРОДАЛ ЦЕПЬ НА СТРИМЕ»', 'good', 1800); }], ['⌚ Выкупить часы', '15 000 ₽', buy(15000, () => { hype(12, 'fan'); toast('⌚ Часы «почти как настоящие»', 'good', 1600); })]]],
       barber: ['Барбершоп «Борода»', 'Мастер: «Как в прошлый раз — под Мелстроя?»', [['✂️ Стрижка', '800 ₽', buy(800, () => { hype(6, 'fan'); toast('✂️ Свежая стрижка. Чат: «КРАСАВЧИК»', 'good', 1600); })], ['🧔 Борода', '600 ₽', buy(600, () => { hype(4, 'fan'); toast('🧔 Борода как у викинга', 'good', 1500); })]]],
+      sushi: ['Суши «Самурай»', 'Повар: «Рыба свежая. Вчерашняя, но свежая»', [['🍣 Ролл «Филадельфия»', '350 ₽', H(350, 45, 'Почти как в Японии.')], ['🍱 Сет «Самурай»', '900 ₽', H(900, 100, 'Наелся как сумоист.')], ['🍵 Зелёный чай', '90 ₽', buy(90, () => { S.energy = 30; toast('🍵 Бодрость 30 секунд', 'good', 1400); })]]],
+      pet: ['Зоомагазин «Хвост»', 'Продавщица: «Котика? Попугая? Гуся — нет, гусь сам вас найдёт»', [['🐟 Корм для котов', '150 ₽', buy(150, () => { hype(3, 'fan'); toast('🐈 Покормил уличных котов. Чат растаял', 'good', 1600); })], ['🦜 Попугай Кеша', '5 000 ₽', buy(5000, () => { S.subs += 400; hype(15, 'fan'); chatMsg('КЕША, СКАЖИ «ДОНАТ»!!! 🦜', 'hot'); })], ['🐹 Хомяк «Гелик»', '1 200 ₽', buy(1200, () => { S.subs += 120; toast('🐹 Хомяк Гелик теперь звезда стрима', 'good', 1600); })]]],
+      tech: ['Электроника «Мегавольт»', 'Консультант: «Берите с гарантией. Гарантия — моё слово»', [['🎤 Микрофон для стрима', '6 000 ₽', buy(6000, () => { S.subs += 500; hype(12, 'fan'); toast('🎤 Звук как на радио: +500 подписчиков', 'good', 1800); })], ['💡 Кольцевая лампа', '2 500 ₽', buy(2500, () => { S.subs += 180; toast('💡 Картинка на стриме стала красивее', 'good', 1600); })], ['🔋 Батарейки', '100 ₽', buy(100, () => toast('🔋 Зачем? Неважно. Купил', '', 1400))]]],
       bakery: ['Пекарня', 'Пекарь: «Только из печи!»', [['🥐 Пирожок', '40 ₽', H(40, 15, 'С капустой.')], ['🍩 Пончик', '60 ₽', H(60, 20, 'Сладко.')], ['🎂 Торт', '900 ₽', H(900, 100, 'Целый торт в одно лицо.')]]],
     };
     const [t, sub, items] = menus[kind]; items.push(['Уйти', '', () => { }]); showMenu(t, sub, items);
@@ -3310,7 +3326,7 @@ function openPause() {
   pzEl.innerHTML = `<div class="pw"><div class="ph"><h3>ПАУЗА</h3>
     <div class="mis"><i>${done ? 'Сюжет пройден' : `Миссия ${S.story + 1} из ${MISSIONS.length}`}</i>${done ? 'С Новым годом, Кривозаводск! 🎆' : m.t}<div class="bar"><u style="width:${Math.round(S.story / MISSIONS.length * 100)}%"></u></div></div>
     <div class="stat"><div class="st"><i>Деньги</i><b>₽ ${fmt(S.money)}</b></div><div class="st"><i>Подписчики</i><b>👥 ${fmt(S.subs)}</b></div><div class="st"><i>Здоровье</i><b>❤ ${Math.round(S.hp)}</b></div><div class="st"><i>Розыск</i><b>${'★'.repeat(S.wanted) || '—'}</b></div></div>
-    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v10.1</div></div>
+    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v10.2</div></div>
     <div class="tiles">${tiles.map(([k, ic, name, sub], i) => `<button class="t ${k === 'go' ? 'go' : ''}" data-i="${i}"><em>${ic}</em><span>${name}${sub && k !== 'go' ? `<br><small>${sub}</small>` : ''}</span></button>`).join('')}</div></div>`;
   pzEl.style.display = 'block';
   pzEl.querySelectorAll('.t').forEach(b => b.addEventListener('pointerup', e => { e.stopPropagation(); sfx('click'); const t = tiles[+b.dataset.i]; t[4](); if (pzEl.style.display === 'block' && !['go', 'map', 'ach', 'job', 'save'].includes(t[0])) openPause(); }));
@@ -3476,7 +3492,7 @@ function drawMap() {
   drawRoute(mg, px, pz, sc);
   if (S.wanted > 0 && police.seenT > 1) { mg.strokeStyle = 'rgba(255,60,60,.9)'; mg.fillStyle = 'rgba(255,40,40,.13)'; mg.lineWidth = 2 / sc; mg.beginPath(); mg.arc(police.lastX - px, police.lastZ - pz, searchR(), 0, 7); mg.fill(); mg.stroke(); }
   const dot = (x, z, col, r = 5) => { mg.fillStyle = col; mg.beginPath(); mg.arc(x - px, z - pz, r / sc, 0, 7); mg.fill(); mg.strokeStyle = '#000'; mg.lineWidth = 1.5 / sc; mg.stroke(); };
-  for (const d of doors) { if (d.kind === 'shop') dot(d.x, d.z, '#29b6f6', 6); else if (d.kind === 'mansion') dot(d.x, d.z, '#ffd54a', 8); }
+  const mr = (R + 10) / sc; for (const d of doors) { if (Math.abs(d.x - px) > mr || Math.abs(d.z - pz) > mr) continue; if (d.shop === 'guns') dot(d.x, d.z, '#ff5252', 6); else if (d.kind === 'shop') dot(d.x, d.z, '#29b6f6', 4); else if (d.kind === 'mansion') dot(d.x, d.z, '#ffd54a', 8); }
   for (const c of cars) if (c.owned && c !== P.car) dot(c.x, c.z, '#7CFC6A', 5); else if (c.driver === 'cop') dot(c.x, c.z, GT.t % .5 < .25 ? '#ff1744' : '#2979ff', 5);
   for (const c of chars) if (!c.dead && (c.kind === 'enemy' || (c.kind === 'gang' && c.aggro) || ((c.kind === 'cop' || c.kind === 'swat') && S.wanted > 0))) dot(c.x, c.z, c.kind === 'cop' || c.kind === 'swat' ? '#448aff' : '#ff5252', 4);
   if (heli) dot(heli.x, heli.z, '#2979ff', 7);
@@ -3539,7 +3555,10 @@ function updCamera(dt) {
   const side = !inCar && P.aimT > 0 ? .6 : 0; tx += -Math.cos(camYaw) * side * -1 * 0 + Math.cos(camYaw) * side * -1; tz += Math.sin(camYaw) * side;
   let d = dist;
   const I = P.inside, inB = (x, z) => !I || (Math.abs(x - I.X) < I.W / 2 - .35 && Math.abs(z - I.Z) < I.D / 2 - .35);
-  const blk = (x, z, y) => !inB(x, z) || camBlocked(x, z, y);
+  // v10.2: on foot the camera also stays out of cars (it used to pass through them and the car seemed to blink)
+  const nearCars = inCar ? [] : cars.filter(c => Math.abs(c.x - tx) < 9 && Math.abs(c.z - tz) < 9 && !c.removed);
+  const carHit = (x, z, y) => { for (const c of nearCars) { if (y > c.y + (c.T.roof || 1.6) + .25) continue; const [lx, lz] = toLocal(c, x, z); if (Math.abs(lx) < c.T.W / 2 + .3 && Math.abs(lz) < c.T.L / 2 + .3) return true; } return false; };
+  const blk = (x, z, y) => !inB(x, z) || camBlocked(x, z, y) || (nearCars.length && carHit(x, z, y));
   for (let s = 1; s <= 14; s++) { const t = dist * s / 14; const cx = tx - fx * t * Math.cos(pitch), cz = tz - fz * t * Math.cos(pitch), cy = ty + t * Math.sin(pitch); if (blk(cx, cz, cy) || blk(cx + .3, cz + .3, cy) || blk(cx - .3, cz - .3, cy) || blk(cx + .3, cz - .3, cy) || blk(cx - .3, cz + .3, cy)) { d = Math.max(.9, t - .55); break; } }
   camDist = jump ? d : lerp(camDist || d, d, d < camDist ? 1 : Math.min(1, dt * 3));
   let py = ty + camDist * Math.sin(pitch);
@@ -5366,10 +5385,10 @@ const ROOFS = [['МЕЛСТРОЙ БАНК', '#0d47a1', '#ffd54f'], ['КРИВО
   ['СЛАВА ТРУДУ', '#c62828', '#ffeb3b'], ['ДОНАТЬ МЕЛСТРОЮ', '#4a148c', '#fff'], ['ТЦ «ГАЛАКТИКА»', '#00695c', '#fff'], ['МЕЛСТРОЙ ТВ', '#e65100', '#fff']];
 const STREETS_X = ['ул. Ленина', 'ул. Мелстроя', 'ул. Гагарина', 'ул. Мира', 'ул. Заводская', 'ул. Садовая', 'ул. Донатная', 'ул. Шаурмичная', 'ул. Кирова'];
 const STREETS_Z = ['пр. Стримеров', 'ул. Советская', 'ул. Пушкина', 'ул. Лесная', 'ул. Гоши', 'ул. Рулетки', 'ул. Космонавтов', 'ул. Пельменная', 'ул. Северная'];
-const ATL = { cols: 4, rows: 16, cells: [], idx: {} };
+const ATL = { cols: 4, rows: 20, cells: [], idx: {} };
 function atlasCell(key) { return ATL.idx[key]; }
 function buildSignAtlas() {
-  const S2 = QUAL === 'low' || isMobile ? .5 : 1, W = 2048 * S2, H = 2048 * S2, cw = W / ATL.cols, ch = H / ATL.rows;
+  const S2 = QUAL === 'low' || isMobile ? .5 : 1, W = 2048 * S2, H = 128 * ATL.rows * S2, cw = W / ATL.cols, ch = H / ATL.rows;
   const list = [];
   SHOPK.forEach((k, i) => list.push(['shop' + i, k.sign, k.bg, k.fg, 'sign']));
   DECOR.forEach((k, i) => list.push(['dec' + i, k[0], k[1], k[2], 'sign']));
@@ -5529,4 +5548,4 @@ $('#tSet').onclick = () => titleSettings();
   let ti = 0; const tipEl = $('#tTip'); setInterval(() => { if ($('#title').style.display === 'none') return; ti = (ti + 1) % TIPS.length; tipEl.textContent = TIPS[ti]; }, 4500);
   $('#tSave').textContent = S.story > 0 ? `Сохранение: миссия ${Math.min(S.story + 1, MISSIONS.length)}/${MISSIONS.length} · ₽ ${fmt(S.money)}` : 'Новая игра'; }
 $('#reset').onclick = () => { if (confirm('Стереть сохранение и начать заново?')) { localStorage.removeItem('gm2save'); location.reload(); } };
-window.__gm = { ramps, camBlocked, setCamYaw: v => { camYaw = v; }, SHOPFAC, citySigns, skyline, doorAnim: () => doorAnim, critters, STOPS, mini, startMinibus, ACHS, offerBribe, scene, RACE, startRace, nearRaceStart, garageMenu, setNeon, ROADWORK, job2, startCourier, startJanitor, hitPanels, dent, EV: { evCrash, evFight, evCopChase, evBabki, evDrunkSanta }, SCENES, get amb() { return amb; }, cycleWeapon, GPS, openBigMap, closeBigMap, GARAGE, makeCar, groundY, unflipCar, startTumble, get camera() { return camera; }, P, S, cars, chars, props, doors, POI, TOD, step, renderFrame, enterCar, exitCar, enterInterior, leaveInterior, spawnChar, spawnTraffic, addWanted, input, explosion, knockPlayer, humans, get FPS() { return FPS; }, get mission() { return RT.run; }, runMission, CS, RT, MISSIONS, get kidHits() { return kidHits; }, set kidHits(v) { kidHits = v; }, get heli() { return heli; }, setCam(y, p) { camYaw = y; camPitch = p; }, render() { for (let i = 0; i < 40; i++) updCamera(.05); renderFrame(0); }, get playing() { return playing; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; } };
+window.__gm = { openShop, ramps, camBlocked, setCamYaw: v => { camYaw = v; }, SHOPFAC, citySigns, skyline, doorAnim: () => doorAnim, critters, STOPS, mini, startMinibus, ACHS, offerBribe, scene, RACE, startRace, nearRaceStart, garageMenu, setNeon, ROADWORK, job2, startCourier, startJanitor, hitPanels, dent, EV: { evCrash, evFight, evCopChase, evBabki, evDrunkSanta }, SCENES, get amb() { return amb; }, cycleWeapon, GPS, openBigMap, closeBigMap, GARAGE, makeCar, groundY, unflipCar, startTumble, get camera() { return camera; }, P, S, cars, chars, props, doors, POI, TOD, step, renderFrame, enterCar, exitCar, enterInterior, leaveInterior, spawnChar, spawnTraffic, addWanted, input, explosion, knockPlayer, humans, get FPS() { return FPS; }, get mission() { return RT.run; }, runMission, CS, RT, MISSIONS, get kidHits() { return kidHits; }, set kidHits(v) { kidHits = v; }, get heli() { return heli; }, setCam(y, p) { camYaw = y; camPitch = p; }, render() { for (let i = 0; i < 40; i++) updCamera(.05); renderFrame(0); }, get playing() { return playing; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; } };

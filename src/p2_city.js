@@ -103,8 +103,8 @@ const treeSpots = [], parkSpots = [], pickupSpots = [];
 
 const sideB = new GeoBatch(), sideTopB = new GeoBatch(), curbB = new GeoBatch();
 const facB = PALETTES.map(() => new GeoBatch()), shopB = new GeoBatch(), roofB = new GeoBatch(), parapetB = new GeoBatch(), roofStuff = new GeoBatch();
-function building(x0, x1, z0, z1, h, pal, shopFloor) {
-  if (shopFloor) { shopB.boxSides(x0, x1, 0, 3.5, z0, z1, 16, 3.5); facB[pal].boxSides(x0, x1, 3.5, h, z0, z1, 16, 14); }
+function building(x0, x1, z0, z1, h, pal, shopFloor, sv = 0) {
+  if (shopFloor) { const u0 = shopB.uv.length; shopB.boxSides(x0, x1, 0, 3.5, z0, z1, 16, 14); for (let i = u0 + 1; i < shopB.uv.length; i += 2) shopB.uv[i] += sv * .25; facB[pal].boxSides(x0, x1, 3.5, h, z0, z1, 16, 14); }
   else facB[pal].boxSides(x0, x1, 0, h, z0, z1, 16, 14);
   roofB.top(x0, x1, h, z0, z1);
   const t = .35; parapetB.box(x0, x1, h, h + .8, z0, z0 + t); parapetB.box(x0, x1, h, h + .8, z1 - t, z1); parapetB.box(x0, x0 + t, h, h + .8, z0, z1); parapetB.box(x1 - t, x1, h, h + .8, z0, z1);
@@ -121,18 +121,28 @@ function facadeDoor(x0, x1, z0, z1, side, kind, name, extra, off = 0) {
   return addDoor(x1 + .9, cz, 1, 0, kind, name, extra);
 }
 const SHOPFAC = [], LOTS = []; // v10: shop-floor facades (signs) and all lots (street plates, roof signs)
+// v: shopfront style (0 grocery photo, 1 dark cladding + shelves, 2 brick cafe, 3 white boutique), dv: door frame (0 green, 1 red, 2 black, 3 white), w: how often
 const SHOPK = [
-  { id: 'store', name: 'Продукты 24', sign: '🛒 ПРОДУКТЫ 24', bg: '#2e7d32', fg: '#fff', door: 0x1b5e20 },
-  { id: 'pharm', name: 'Аптека', sign: '✚ АПТЕКА', bg: '#ffffff', fg: '#2e7d32', door: 0xe0f2f1 },
-  { id: 'cafe', name: 'Кафе «Пельмешка»', sign: '🥟 КАФЕ «ПЕЛЬМЕШКА»', bg: '#6d4c41', fg: '#ffe0b2', door: 0x6d4c41 },
-  { id: 'bar', name: 'Бар «Рюмочная»', sign: '🍺 РЮМОЧНАЯ', bg: '#4a148c', fg: '#ffd54f', door: 0x311b92 },
-  { id: 'store', name: 'Универсам', sign: '🛍 УНИВЕРСАМ', bg: '#c62828', fg: '#fff', door: 0xb71c1c },
-  { id: 'flowers', name: 'Цветы 24', sign: '🌷 ЦВЕТЫ 24', bg: '#ad1457', fg: '#fff', door: 0x880e4f },
-  { id: 'phone', name: 'Салон связи', sign: '📱 САЛОН СВЯЗИ', bg: '#1565c0', fg: '#fff', door: 0x0d47a1 },
-  { id: 'pawn', name: 'Ломбард «Золотой»', sign: '💍 ЛОМБАРД', bg: '#212121', fg: '#ffd54f', door: 0x212121 },
-  { id: 'barber', name: 'Барбершоп «Борода»', sign: '✂ БАРБЕРШОП', bg: '#3e2723', fg: '#ffcc80', door: 0x3e2723 },
-  { id: 'bakery', name: 'Пекарня', sign: '🥐 ПЕКАРНЯ', bg: '#ffb300', fg: '#3e2723', door: 0x6d4c41 },
+  { id: 'store', name: 'Продукты 24', sign: '🛒 ПРОДУКТЫ 24', bg: '#2e7d32', fg: '#fff', door: 0x1b5e20, v: 0, dv: 0, w: 1.2 },
+  { id: 'pharm', name: 'Аптека', sign: '✚ АПТЕКА', bg: '#ffffff', fg: '#2e7d32', door: 0xe0f2f1, v: 3, dv: 3, w: 1 },
+  { id: 'cafe', name: 'Кафе «Пельмешка»', sign: '🥟 КАФЕ «ПЕЛЬМЕШКА»', bg: '#6d4c41', fg: '#ffe0b2', door: 0x6d4c41, v: 2, dv: 1, w: .8 },
+  { id: 'bar', name: 'Бар «Рюмочная»', sign: '🍺 РЮМОЧНАЯ', bg: '#4a148c', fg: '#ffd54f', door: 0x311b92, v: 2, dv: 2, w: .6 },
+  { id: 'store', name: 'Универсам', sign: '🛍 УНИВЕРСАМ', bg: '#c62828', fg: '#fff', door: 0xb71c1c, v: 0, dv: 1, w: .8 },
+  { id: 'flowers', name: 'Цветы 24', sign: '🌷 ЦВЕТЫ 24', bg: '#ad1457', fg: '#fff', door: 0x880e4f, v: 3, dv: 3, w: .7 },
+  { id: 'phone', name: 'Салон связи', sign: '📱 САЛОН СВЯЗИ', bg: '#1565c0', fg: '#fff', door: 0x0d47a1, v: 1, dv: 3, w: .7 },
+  { id: 'pawn', name: 'Ломбард «Золотой»', sign: '💍 ЛОМБАРД', bg: '#212121', fg: '#ffd54f', door: 0x212121, v: 1, dv: 2, w: .6 },
+  { id: 'barber', name: 'Барбершоп «Борода»', sign: '✂ БАРБЕРШОП', bg: '#3e2723', fg: '#ffcc80', door: 0x3e2723, v: 2, dv: 2, w: .6 },
+  { id: 'bakery', name: 'Пекарня', sign: '🥐 ПЕКАРНЯ', bg: '#ffb300', fg: '#3e2723', door: 0x6d4c41, v: 2, dv: 1, w: .8 },
+  { id: 'sushi', name: 'Суши «Самурай»', sign: '🍣 СУШИ «САМУРАЙ»', bg: '#111', fg: '#ff5252', door: 0x111111, v: 1, dv: 2, w: .6 },
+  { id: 'pet', name: 'Зоомагазин «Хвост»', sign: '🐾 ЗООМАГАЗИН «ХВОСТ»', bg: '#ff8f00', fg: '#fff', door: 0xff8f00, v: 1, dv: 0, w: .6 },
+  { id: 'tech', name: 'Электроника «Мегавольт»', sign: '🔌 МЕГАВОЛЬТ', bg: '#ffeb3b', fg: '#0d47a1', door: 0xffeb3b, v: 3, dv: 3, w: .7 },
+  // gun shops: each has its own stock, prices and owner
+  { id: 'guns', name: 'Ствол-Маркет', sign: '🔫 СТВОЛ-МАРКЕТ', bg: '#212121', fg: '#ff5252', door: 0x212121, v: 1, dv: 2, w: .9, gun: { mult: 1.1, hello: 'Охранник: «Всё легально. Почти»' } },
+  { id: 'guns', name: 'Охотник и рыболов', sign: '🎯 ОХОТНИК И РЫБОЛОВ', bg: '#33691e', fg: '#fff', door: 0x33691e, v: 2, dv: 0, w: .8, gun: { mult: .85, stock: ['pistol', 'shotgun'], hello: 'Дед Егор: «На утку брать будешь? На какую утку…»' } },
+  { id: 'guns', name: 'Армейский склад', sign: '🪖 АРМЕЙСКИЙ СКЛАД', bg: '#4e5b31', fg: '#ffeb3b', door: 0x4e5b31, v: 1, dv: 2, w: .8, gun: { mult: 1.25, stock: ['uzi', 'shotgun', 'rpg'], hello: 'Прапорщик: «Списанное. С армии. Не спрашивай»' } },
+  { id: 'guns', name: 'Тир «Меткий»', sign: '🎯 ТИР «МЕТКИЙ»', bg: '#b71c1c', fg: '#fff', door: 0xb71c1c, v: 0, dv: 1, w: .6, gun: { mult: 1, stock: ['pistol', 'uzi'], hello: 'Инструктор: «Сначала в тире, потом на район»' } },
 ];
+function pickShop() { let t = 0; for (const k of SHOPK) t += k.w; let x = Math.random() * t; for (const k of SHOPK) if ((x -= k.w) <= 0) return k; return SHOPK[0]; }
 function addSign(d, text, bg, fg, w = 10, y = 5.2) {
   const key = text + bg + fg; const mat = _signCache[key] || (_signCache[key] = new THREE.MeshBasicMaterial({ map: signTex(text, bg, fg) }));
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), mat);
@@ -142,17 +152,17 @@ function addSign(d, text, bg, fg, w = 10, y = 5.2) {
 const DOORI = [];
 function doorMesh(d, col = 0x5d4037) { DOORI.push([d, col]); }
 // v10: entrances use photo textures — metal door of a panel house / glass door of a shop, a canopy and a lamp above
-const doorShopMat = new THREE.MeshLambertMaterial({ map: TX('door_shop.jpg', 1, true), emissiveMap: TX('door_shop.jpg', 1, true), emissive: 0xffffff, emissiveIntensity: 0 });
+const doorShopMats = ['', '1', '2', '3'].map(k => new THREE.MeshLambertMaterial({ map: TX(`door_shop${k}.jpg`, 1, true), emissiveMap: TX(`door_shop${k}.jpg`, 1, true), emissive: 0xffffff, emissiveIntensity: 0 }));
 const doorHouseMat = new THREE.MeshLambertMaterial({ map: TX('door_house.jpg', 1, true) });
 const canopyMat = new THREE.MeshLambertMaterial({ map: TX('canopy.jpg', 1, true), color: 0xcfcfcf });
 const doorLampMat = new THREE.MeshBasicMaterial({ color: 0x555555 });
 function setEmis(m, v) { m.emissiveIntensity = v; const s = stdCache.get(m); if (s) s.emissiveIntensity = v; }
-nightListeners.push(n => { setEmis(doorShopMat, n * .55); doorLampMat.color.setRGB(.33 + n * .67, .33 + n * .6, .33 + n * .4); });
+nightListeners.push(n => { for (const m of doorShopMats) setEmis(m, n * .55); doorLampMat.color.setRGB(.33 + n * .67, .33 + n * .6, .33 + n * .4); });
 function buildDoorMeshes() {
   const shopD = DOORI.filter(([d]) => d.kind === 'shop'), houseD = DOORI.filter(([d]) => d.kind !== 'shop'), n = DOORI.length;
   const mk = (geo, mat, k) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, k)); m.count = k; m.castShadow = false; m.receiveShadow = true; city.add(m); return m; };
   const dg = new THREE.BoxGeometry(2.2, 3, .1);
-  const sm = mk(dg, doorShopMat, shopD.length), hm = mk(dg, doorHouseMat, houseD.length);
+  const sms = doorShopMats.map((m, k) => mk(dg, m, shopD.filter(([d]) => (d.dv || 0) === k).length)), hm = mk(dg, doorHouseMat, houseD.length);
   const cm = mk(new THREE.BoxGeometry(2.9, .14, 1.35), canopyMat, n), lm = mk(new THREE.BoxGeometry(.32, .2, .14), doorLampMat, n);
   cm.castShadow = true;
   const q = new THREE.Quaternion(), qc = new THREE.Quaternion(), up = V3(1, 0, 0), yax = V3(0, 1, 0), one = V3(1, 1, 1), M = new THREE.Matrix4(), C = new THREE.Color(), W = new THREE.Color(1, 1, 1);
@@ -161,7 +171,7 @@ function buildDoorMeshes() {
     M.compose(V3(d.x - d.nx * .86, 1.62, d.z - d.nz * .86), q, one); mesh.setMatrixAt(i, M);
     mesh.setColorAt(i, d.kind === 'shop' ? W : C.setHex(col).lerp(W, .6));
   });
-  put(sm, shopD); put(hm, houseD);
+  sms.forEach((m, k) => put(m, shopD.filter(([d]) => (d.dv || 0) === k))); put(hm, houseD);
   DOORI.forEach(([d], i) => {
     q.setFromAxisAngle(yax, Math.atan2(d.nx, d.nz)); qc.setFromAxisAngle(up, .1); qc.premultiply(q);
     M.compose(V3(d.x - d.nx * .2, 3.45, d.z - d.nz * .2), qc, one); cm.setMatrixAt(i, M);
@@ -244,7 +254,8 @@ for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) {
     const pal = sp === 'police' ? 4 : sp === 'hospital' ? 7 : gangZone(X0, Z0) ? pick([2, 4, 8]) : h > 35 ? pick([6, 2, 4, 7]) : irand(0, PALETTES.length - 1);
     const shopFloor = !sp && h >= 7 && Math.random() < (nearCenter < 3.5 ? .92 : .65);
     LOTS.push({ x0, x1, z0, z1, h, sides, bx, bz, sp });
-    building(x0, x1, z0, z1, h, pal, shopFloor);
+    const kinds = shopFloor ? [pickShop(), pickShop(), pickShop()] : null;
+    building(x0, x1, z0, z1, h, pal, shopFloor, kinds ? kinds[0].v : 0);
     if (sp === 'guns') { const d = facadeDoor(x0, x1, z0, z1, side, 'shop', 'Пушки у Палыча', { shop: 'guns' }); doorMesh(d); addSign(d, '🔫 ПУШКИ У ПАЛЫЧА', '#212121', '#ff5252'); POI.guns = d; }
     else if (sp === 'shaurma') { const d = facadeDoor(x0, x1, z0, z1, side, 'shop', 'Шаурма у Ашота', { shop: 'food' }); doorMesh(d); addSign(d, '🌯 ШАУРМА У АШОТА', '#ffeb3b', '#bf360c'); POI.shaurma = d; }
     else if (sp === 'cars') { const d = facadeDoor(x0, x1, z0, z1, side, 'shop', 'Мелстрой Моторс', { shop: 'cars' }); doorMesh(d, 0x90caf9); addSign(d, 'МЕЛСТРОЙ МОТОРС', '#0d47a1', '#fff'); POI.cars = d; }
@@ -259,7 +270,7 @@ for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) {
       for (let i = 0; i < nS; i++) {
         const sd = sl[i % sl.length], len = sd === 'N' || sd === 'S' ? x1 - x0 : z1 - z0, off = i >= sl.length ? .3 : nS > 1 && len > 22 ? rand(-.28, .28) : 0;
         if (i >= sl.length && len < 26) break;
-        const k = pick(SHOPK); const d = facadeDoor(x0, x1, z0, z1, sd, 'shop', k.name, { shop: k.id }, off); doorMesh(d, k.door); d.sign = SHOPK.indexOf(k); F.doors.push(d);
+        const k = kinds[i]; const d = facadeDoor(x0, x1, z0, z1, sd, 'shop', k.name, { shop: k.id, gun: k.gun, dv: k.dv }, off); doorMesh(d, k.door); d.sign = SHOPK.indexOf(k); F.doors.push(d);
       }
       SHOPFAC.push(F);
     }

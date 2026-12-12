@@ -94,7 +94,7 @@ function buildInterior(d) {
   const X = 3000 + d.id * 70, Z = 3000;
   const grp = new THREE.Group(); scene.add(grp);
   const floorMat = kind === 'house' ? pbr('wood', { rep: 1, rough: .55 }) : pbr('tiles', { rep: 1, rough: .25, color: kind === 'mansion' ? 0xffffff : 0xdfe6ea });
-  const wallCol = kind === 'mansion' ? 0xfff8e1 : kind === 'shop' ? ({ guns: 0x546e7a, food: 0xfff176, cars: 0xe3f2fd, clothes: 0xf8bbd0, store: 0xe8f5e9, pharm: 0xfafafa, cafe: 0xffe0b2, bar: 0x4527a0, flowers: 0xfce4ec, phone: 0xeceff1, pawn: 0xfff8e1, barber: 0x3e2723, bakery: 0xffecb3 })[d.shop] : kind === 'police' ? 0xbbdefb : kind === 'hospital' ? 0xe0f2f1 : pick([0xd7ccc8, 0xc5e1a5, 0xb3e5fc, 0xffe0b2, 0xe1bee7]);
+  const wallCol = kind === 'mansion' ? 0xfff8e1 : kind === 'shop' ? ({ guns: 0x546e7a, food: 0xfff176, cars: 0xe3f2fd, clothes: 0xf8bbd0, store: 0xe8f5e9, pharm: 0xfafafa, cafe: 0xffe0b2, bar: 0x4527a0, flowers: 0xfce4ec, phone: 0xeceff1, pawn: 0xfff8e1, barber: 0x3e2723, bakery: 0xffecb3, sushi: 0x212121, pet: 0xfff3e0, tech: 0xe3f2fd })[d.shop] : kind === 'police' ? 0xbbdefb : kind === 'hospital' ? 0xe0f2f1 : pick([0xd7ccc8, 0xc5e1a5, 0xb3e5fc, 0xffe0b2, 0xe1bee7]);
   const flg = new THREE.PlaneGeometry(W, D); { const uv = flg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * W / 4, uv.getY(i) * D / 4); } const fl = new THREE.Mesh(flg, floorMat); fl.rotation.x = -Math.PI / 2; fl.position.set(X, 0, Z); fl.receiveShadow = true; grp.add(fl);
   const ce = new THREE.Mesh(new THREE.PlaneGeometry(W, D), lam(0xfafafa)); ce.rotation.x = Math.PI / 2; ce.position.set(X, H, Z); grp.add(ce);
   const wall = (x0, x1, z0, z1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, H, z1 - z0), lam(wallCol)); m.position.set((x0 + x1) / 2, H / 2, (z0 + z1) / 2); m.receiveShadow = true; grp.add(m); addBox(x0, x1, z0, z1, 99); };
@@ -131,7 +131,7 @@ function buildInterior(d) {
     fpart(cnt, rboxGeo(.45, .3, .4, .04), fmat('plain', 0x37474f), 2, 1.25, 0); fpart(cnt, new THREE.BoxGeometry(.4, .25, .02), new THREE.MeshBasicMaterial({ color: 0x4caf50 }), 2, 1.5, -.1);
     cnt.userData.size = [W - 6, .9]; placeF(grp, cnt, X, Z, 0, -D / 2 + 3, 0);
     const clerk = makeHuman({ shirt: d.shop === 'guns' ? 0x33691e : d.shop === 'food' ? 0xffffff : 0x1565c0, rand: true, apron: d.shop === 'food' }); clerk.root.position.set(X, 0, Z - D / 2 + 1.8); npcs.push(clerk);
-    const goods = d.shop === 'food' || d.shop === 'store' || d.shop === 'pharm' || d.shop === 'bakery' || d.shop === 'flowers' ? 'food' : d.shop === 'guns' || d.shop === 'bar' ? 'guns' : 'books';
+    const goods = d.shop === 'food' || d.shop === 'store' || d.shop === 'pharm' || d.shop === 'bakery' || d.shop === 'flowers' || d.shop === 'sushi' || d.shop === 'pet' ? 'food' : d.shop === 'guns' || d.shop === 'bar' ? 'guns' : 'books';
     for (let i = 0; i < 4; i++) placeF(grp, fShelf(2.4, 2.4, goods), X, Z, -W / 2 + 2 + i * 3.6, -D / 2 + .35, 0);
     if (d.shop === 'food') { for (let i = 0; i < 2; i++) { const fr = new THREE.Group(); fpart(fr, rboxGeo(1.2, 2, .7, .03), fmat('gloss', 0xeceff1), 0, 1, 0); const gl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.7), new THREE.MeshBasicMaterial({ color: 0xb3e5fc, transparent: true, opacity: .55 })); gl.position.set(0, 1.05, .36); fr.add(gl); for (let k = 0; k < 12; k++) fpart(fr, new THREE.CylinderGeometry(.04, .04, .25, 6), fmat('plain', pick([0xd32f2f, 0x43a047, 0xffb300, 0x1565c0])), -.4 + (k % 6) * .16, .5 + Math.floor(k / 6) * .55, .1); fr.userData.size = [1.2, .7]; placeF(grp, fr, X, Z, -W / 2 + .4, 1 + i * 1.4, Math.PI / 2); } }
     for (let i = 0; i < 2; i++) placeF(grp, fShelf(2.6, 1.4, goods), X, Z, -2 + i * 4, 2.2, 0);
@@ -141,7 +141,7 @@ function buildInterior(d) {
     if (d.shop === 'cars') { const show = makeCar('gt'); scene.remove(show.g); show.g.position.set(X + 3.5, 0, Z + 1); show.g.rotation.y = .6; grp.add(show.g); addBox(X + 2, X + 5, Z - 1.5, Z + 3.5, 2); }
     if (d.shop === 'guns') for (let i = 0; i < 5; i++) box(.15, .3, .9, -W / 2 + 2 + i * 2.4, -D / 2 + .75, 0x212121, 1.5, false);
     if (d.shop === 'clothes') for (let i = 0; i < 3; i++) { const rk = new THREE.Group(); fpart(rk, new THREE.BoxGeometry(1.6, .03, .03), fmat('metal', 0xbdbdbd), 0, 1.5, 0); for (const sd of [-1, 1]) fpart(rk, new THREE.BoxGeometry(.03, 1.5, .03), fmat('metal', 0xbdbdbd), sd * .8, .75, 0); for (let k = 0; k < 7; k++) fpart(rk, rboxGeo(.12, .8, .5, .04), fmat('fabric', pick([0xec407a, 0x29b6f6, 0xffee58, 0x212121, 0xf5f5f5, 0x8e24aa])), -.6 + k * .2, 1.05, 0); rk.userData.size = [1.6, .5]; placeF(grp, rk, X, Z, -4 + i * 4, -1, 0); }
-    spots.push({ x: X, z: Z - D / 2 + 4.1, label: 'КУПИТЬ', icon: '🛒', fn: () => openShop(d.shop) });
+    spots.push({ x: X, z: Z - D / 2 + 4.1, label: 'КУПИТЬ', icon: '🛒', fn: () => openShop(d.shop, d) });
   } else if (kind === 'police') {
     const desk = new THREE.Group(); fpart(desk, rboxGeo(5, 1.1, .9, .03), fmat('wood', 0x37474f), 0, .55, 0); desk.userData.size = [5, .9]; placeF(grp, desk, X, Z, 0, -1, 0);
     const cop = makeHuman({ shirt: 0x1a3d7c, pants: 0x14213d, cap: 0x14213d, shoe: 0x111111, top: 14 }); cop.root.position.set(X, 0, Z - 2.2); npcs.push(cop);
@@ -239,24 +239,26 @@ function showMenu(title, sub, items) {
 }
 function closeMenu() { menuOpen = false; menuEl.style.display = 'none'; }
 const buy = (price, fn) => () => { if (S.money < price) return 'Не хватает денег, шеф'; S.money -= price; sfx('cash'); fn(); updHud(); save(); return 'keep'; };
-function openShop(kind) {
+function openShop(kind, d) {
   if (kind === 'guns') {
-    const items = [];
+    // every gun shop is different: its own owner, stock and prices
+    const G = (d && d.gun) || {}, M = G.mult || 1, pr = v => Math.round(v * M / 10) * 10, items = [], again = () => openShop('guns', d);
     for (const [id, W] of Object.entries(WEAPONS)) {
-      if (id === 'fist') continue;
-      if (!S.weapons[id]) items.push([`${W.icon} ${W.name}`, fmt(W.price) + ' ₽', buy(W.price, () => { S.weapons[id] = 1; if (W.ammoPack) S.ammo[id] = (S.ammo[id] || 0) + W.ammoPack; S.cur = id; toast(`Купил: <b>${W.name}</b>`, 'good'); openShop('guns'); })]);
-      else if (W.ammoPack) items.push([`${W.icon} Патроны: ${W.name} (+${W.ammoPack})`, fmt(W.ammoPrice) + ' ₽', buy(W.ammoPrice, () => { S.ammo[id] += W.ammoPack; openShop('guns'); })]);
+      if (id === 'fist' || !W.price || (G.stock && !G.stock.includes(id))) continue;
+      if (!S.weapons[id]) items.push([`${W.icon} ${W.name}`, fmt(pr(W.price)) + ' ₽', buy(pr(W.price), () => { S.weapons[id] = 1; if (W.ammoPack) S.ammo[id] = (S.ammo[id] || 0) + W.ammoPack; S.cur = id; toast(`Купил: <b>${W.name}</b>`, 'good'); again(); })]);
+      else if (W.ammoPack) items.push([`${W.icon} Патроны: ${W.name} (+${W.ammoPack})`, fmt(pr(W.ammoPrice)) + ' ₽', buy(pr(W.ammoPrice), () => { S.ammo[id] += W.ammoPack; again(); })]);
     }
-    items.push(['🦺 Бронежилет', '1 500 ₽', buy(1500, () => { S.armor = 100; openShop('guns'); })]);
+    if (!G.stock || G.stock.includes('rpg') || M > 1) items.push(['🦺 Бронежилет', fmt(pr(1500)) + ' ₽', buy(pr(1500), () => { S.armor = 100; updHud(); again(); })]);
+    if (M < 1) items.push(['🧢 Камуфляжная кепка', '200 ₽', buy(200, () => { hype(3, 'fan'); toast('🧢 Теперь ты охотник. Чат: «МЕЛСТРОЙ НА УТИНОЙ ОХОТЕ»', 'good', 1800); })]);
     items.push(['Уйти', '', () => { }]);
-    showMenu('Пушки у Палыча', 'Палыч: «Лицензия? Какая лицензия? Ты ж Мелстрой»', items);
+    showMenu(d && d.gun ? d.name : 'Пушки у Палыча', G.hello || 'Палыч: «Лицензия? Какая лицензия? Ты ж Мелстрой»', items);
   } else if (kind === 'food') {
     showMenu('Шаурма у Ашота', 'Ашот: «Брат, для тебя — с двойным соусом»', [
       ['🌯 Шаурма', '100 ₽', buy(100, () => { S.hp = Math.min(100, S.hp + 40); toast('Ням. +40 HP', 'good', 1200); })],
       ['🌯🌯 Шаурма XXL', '180 ₽', buy(180, () => { S.hp = 100; toast('Ты съел шаурму размером с Гелик. HP полное', 'good', 1600); })],
       ['⚡ «Мелстрой Энерджи»', '80 ₽', buy(80, () => { S.energy = 60; toast('Бежишь быстрее 60 секунд', 'good', 1500); })],
       ['Уйти', '', () => { }]]);
-  } else if (['store', 'pharm', 'cafe', 'bar', 'flowers', 'phone', 'pawn', 'barber', 'bakery'].includes(kind)) {
+  } else if (['store', 'pharm', 'cafe', 'bar', 'flowers', 'phone', 'pawn', 'barber', 'bakery', 'sushi', 'pet', 'tech'].includes(kind)) {
     const H = (price, hp, msg) => buy(price, () => { S.hp = Math.min(100, S.hp + hp); toast(msg + ` +${hp} HP`, 'good', 1300); updHud(); openShop(kind); });
     const D = (price, t, msg) => buy(price, () => { P.drunkT = (P.drunkT || 0) + t; if (P.drunkT > 20) ach('drunk'); S.hp = Math.min(100, S.hp + 10); hype(t / 6, 'fan'); toast(msg, 'good', 1800); });
     const menus = {
@@ -268,6 +270,9 @@ function openShop(kind) {
       phone: ['Салон связи', 'Консультант: «Вам айфон или тоже айфон?»', [['🔋 Повербанк', '1 500 ₽', buy(1500, () => { streamCd = 0; toast('🔋 Заряд 100% — можно сразу стримить', 'good', 1800); })], ['🎧 Наушники', '3 000 ₽', buy(3000, () => { hype(6, 'fan'); toast('🎧 Звук на стриме стал лучше', 'good', 1500); })], ['📱 Новый айфон', '120 000 ₽', buy(120000, () => { S.subs += 2500; hype(30, 'fan'); chatMsg('АЙФОН ЗА 120К?? ЖИРНО 📱', 'hot'); })]]],
       pawn: ['Ломбард «Золотой»', 'Оценщик: «Цепь — китай, но возьму»', [['💍 Сдать цепь', '+3 000 ₽', () => { if (S.pawnDay === S.day) return toast('Оценщик: «Ты сегодня уже сдавал. Завтра приходи»', 'bad', 1800); S.pawnDay = S.day; S.money += 3000; sfx('cash'); updHud(); save(); toast('💍 +3 000 ₽. Чат: «ПРОДАЛ ЦЕПЬ НА СТРИМЕ»', 'good', 1800); }], ['⌚ Выкупить часы', '15 000 ₽', buy(15000, () => { hype(12, 'fan'); toast('⌚ Часы «почти как настоящие»', 'good', 1600); })]]],
       barber: ['Барбершоп «Борода»', 'Мастер: «Как в прошлый раз — под Мелстроя?»', [['✂️ Стрижка', '800 ₽', buy(800, () => { hype(6, 'fan'); toast('✂️ Свежая стрижка. Чат: «КРАСАВЧИК»', 'good', 1600); })], ['🧔 Борода', '600 ₽', buy(600, () => { hype(4, 'fan'); toast('🧔 Борода как у викинга', 'good', 1500); })]]],
+      sushi: ['Суши «Самурай»', 'Повар: «Рыба свежая. Вчерашняя, но свежая»', [['🍣 Ролл «Филадельфия»', '350 ₽', H(350, 45, 'Почти как в Японии.')], ['🍱 Сет «Самурай»', '900 ₽', H(900, 100, 'Наелся как сумоист.')], ['🍵 Зелёный чай', '90 ₽', buy(90, () => { S.energy = 30; toast('🍵 Бодрость 30 секунд', 'good', 1400); })]]],
+      pet: ['Зоомагазин «Хвост»', 'Продавщица: «Котика? Попугая? Гуся — нет, гусь сам вас найдёт»', [['🐟 Корм для котов', '150 ₽', buy(150, () => { hype(3, 'fan'); toast('🐈 Покормил уличных котов. Чат растаял', 'good', 1600); })], ['🦜 Попугай Кеша', '5 000 ₽', buy(5000, () => { S.subs += 400; hype(15, 'fan'); chatMsg('КЕША, СКАЖИ «ДОНАТ»!!! 🦜', 'hot'); })], ['🐹 Хомяк «Гелик»', '1 200 ₽', buy(1200, () => { S.subs += 120; toast('🐹 Хомяк Гелик теперь звезда стрима', 'good', 1600); })]]],
+      tech: ['Электроника «Мегавольт»', 'Консультант: «Берите с гарантией. Гарантия — моё слово»', [['🎤 Микрофон для стрима', '6 000 ₽', buy(6000, () => { S.subs += 500; hype(12, 'fan'); toast('🎤 Звук как на радио: +500 подписчиков', 'good', 1800); })], ['💡 Кольцевая лампа', '2 500 ₽', buy(2500, () => { S.subs += 180; toast('💡 Картинка на стриме стала красивее', 'good', 1600); })], ['🔋 Батарейки', '100 ₽', buy(100, () => toast('🔋 Зачем? Неважно. Купил', '', 1400))]]],
       bakery: ['Пекарня', 'Пекарь: «Только из печи!»', [['🥐 Пирожок', '40 ₽', H(40, 15, 'С капустой.')], ['🍩 Пончик', '60 ₽', H(60, 20, 'Сладко.')], ['🎂 Торт', '900 ₽', H(900, 100, 'Целый торт в одно лицо.')]]],
     };
     const [t, sub, items] = menus[kind]; items.push(['Уйти', '', () => { }]); showMenu(t, sub, items);
@@ -322,7 +327,7 @@ function openPause() {
   pzEl.innerHTML = `<div class="pw"><div class="ph"><h3>ПАУЗА</h3>
     <div class="mis"><i>${done ? 'Сюжет пройден' : `Миссия ${S.story + 1} из ${MISSIONS.length}`}</i>${done ? 'С Новым годом, Кривозаводск! 🎆' : m.t}<div class="bar"><u style="width:${Math.round(S.story / MISSIONS.length * 100)}%"></u></div></div>
     <div class="stat"><div class="st"><i>Деньги</i><b>₽ ${fmt(S.money)}</b></div><div class="st"><i>Подписчики</i><b>👥 ${fmt(S.subs)}</b></div><div class="st"><i>Здоровье</i><b>❤ ${Math.round(S.hp)}</b></div><div class="st"><i>Розыск</i><b>${'★'.repeat(S.wanted) || '—'}</b></div></div>
-    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v10.1</div></div>
+    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v10.2</div></div>
     <div class="tiles">${tiles.map(([k, ic, name, sub], i) => `<button class="t ${k === 'go' ? 'go' : ''}" data-i="${i}"><em>${ic}</em><span>${name}${sub && k !== 'go' ? `<br><small>${sub}</small>` : ''}</span></button>`).join('')}</div></div>`;
   pzEl.style.display = 'block';
   pzEl.querySelectorAll('.t').forEach(b => b.addEventListener('pointerup', e => { e.stopPropagation(); sfx('click'); const t = tiles[+b.dataset.i]; t[4](); if (pzEl.style.display === 'block' && !['go', 'map', 'ach', 'job', 'save'].includes(t[0])) openPause(); }));

@@ -13,10 +13,10 @@ const ROOFS = [['МЕЛСТРОЙ БАНК', '#0d47a1', '#ffd54f'], ['КРИВО
   ['СЛАВА ТРУДУ', '#c62828', '#ffeb3b'], ['ДОНАТЬ МЕЛСТРОЮ', '#4a148c', '#fff'], ['ТЦ «ГАЛАКТИКА»', '#00695c', '#fff'], ['МЕЛСТРОЙ ТВ', '#e65100', '#fff']];
 const STREETS_X = ['ул. Ленина', 'ул. Мелстроя', 'ул. Гагарина', 'ул. Мира', 'ул. Заводская', 'ул. Садовая', 'ул. Донатная', 'ул. Шаурмичная', 'ул. Кирова'];
 const STREETS_Z = ['пр. Стримеров', 'ул. Советская', 'ул. Пушкина', 'ул. Лесная', 'ул. Гоши', 'ул. Рулетки', 'ул. Космонавтов', 'ул. Пельменная', 'ул. Северная'];
-const ATL = { cols: 4, rows: 16, cells: [], idx: {} };
+const ATL = { cols: 4, rows: 20, cells: [], idx: {} };
 function atlasCell(key) { return ATL.idx[key]; }
 function buildSignAtlas() {
-  const S2 = QUAL === 'low' || isMobile ? .5 : 1, W = 2048 * S2, H = 2048 * S2, cw = W / ATL.cols, ch = H / ATL.rows;
+  const S2 = QUAL === 'low' || isMobile ? .5 : 1, W = 2048 * S2, H = 128 * ATL.rows * S2, cw = W / ATL.cols, ch = H / ATL.rows;
   const list = [];
   SHOPK.forEach((k, i) => list.push(['shop' + i, k.sign, k.bg, k.fg, 'sign']));
   DECOR.forEach((k, i) => list.push(['dec' + i, k[0], k[1], k[2], 'sign']));

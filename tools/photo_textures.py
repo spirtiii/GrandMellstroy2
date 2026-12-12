@@ -166,25 +166,93 @@ def debrand_shop(shop):
     s = sticker(s, 334, 110, 12, '24', (255, 214, 0), (40, 40, 40))
     return s
 
-def shops():
-    shop = debrand_shop(load('shop'))
-    W, H = 1024, 256; ppm = W / 16
-    wallp = seamless(rs(shop[4:214, 262:302], 80, 420)); wall = tile(rs(wallp, 64, 336), W, H)
-    plinth = seamless(rs(shop[224:258, 262:302], 64, 40)); col = wall.copy(); col[H - 40:] = tile(plinth, W, 40)
-    vit = shop[94:203, 308:394]; vit_e = np.zeros((H, W), np.float32)
-    frame = np.array([.55, .57, .6], np.float32)
+def shelves(w, h, seed):
+    """a lit shop interior seen through glass: shelves with colourful goods"""
+    rng = np.random.default_rng(seed); img = np.ones((h, w, 3), np.float32) * np.array([.86, .84, .78], np.float32)
+    rows = 4; rh = h // rows
+    for r in range(rows):
+        y0 = r * rh; img[y0 + rh - 5:y0 + rh - 2] = (.55, .5, .45); x = 2
+        while x < w - 4:
+            bw = int(rng.integers(5, 14)); bh = int(rng.integers(rh // 3, rh - 8)); c = rng.random(3) * .8 + .15
+            img[y0 + rh - 5 - bh:y0 + rh - 5, x:x + bw] = c; img[y0 + rh - 5 - bh:y0 + rh - 5 - bh + 2, x:x + bw] *= 1.25; x += bw + int(rng.integers(1, 3))
+    g = np.linspace(.0, 1, w)[None, :, None]; img = img * (.78 + .22 * np.sin(g * 3.1)) # lamp falloff
+    return np.clip(img, 0, 1)
+
+def glass_over(v, k=.35):
+    """window reflection: a diagonal light band and darkening at the top"""
+    h, w = v.shape[:2]; yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    band = np.exp(-((xx / w - yy / h * .6 - .25) ** 2) / .01) * .35 + np.exp(-((xx / w - yy / h * .6 - .55) ** 2) / .003) * .2
+    return np.clip(v * (1 - k * (1 - yy / h) * .5)[..., None] + band[..., None] * k, 0, 1)
+
+def text_on(img, x, y, txt, size, fg, bg=None):
+    p = Image.fromarray(np.clip(img * 255, 0, 255).astype(np.uint8)); d = ImageDraw.Draw(p); f = ImageFont.truetype(FONT, size)
+    if bg: bb = d.textbbox((x, y), txt, font=f, anchor='mm'); d.rectangle([bb[0] - 4, bb[1] - 3, bb[2] + 4, bb[3] + 3], fill=bg)
+    d.text((x, y), txt, font=f, fill=fg, anchor='mm'); return np.asarray(p).astype(np.float32) / 255
+
+def shop_strip(variant, shop, conc, red, win):
+    """one 16m x 3.5m ground-floor strip (1024 x 256) in one of four styles"""
+    W, H = 1024, 256; ppm = W / 16; y0, y1 = 34, H - 50; e = np.zeros((H, W), np.float32)
+    if variant == 0:   # corner grocery from the photo
+        wall = tile(rs(seamless(rs(shop[4:214, 262:302], 80, 420)), 64, 336), W, H)
+        frame = np.array([.55, .57, .6], np.float32); vit = lambda i, w, h: rs(shop[94:203, 308:394], w, h) * (1 + .06 * (i % 2))
+        plinth = tile(seamless(rs(shop[224:258, 262:302], 64, 40)), W, 40)
+    elif variant == 1: # dark cladding, shelves with goods
+        wall = detail_from(conc[4:384, 4:184], (.3, .32, .35), W, scale=1.2, amt=.5)[:H]
+        for x in range(0, W, 64): wall[:, x:x + 2] *= .6
+        frame = np.array([.15, .15, .17], np.float32); vit = lambda i, w, h: glass_over(shelves(w, h, i + 7))
+        plinth = np.ones((40, W, 3), np.float32) * .12
+    elif variant == 2: # brick cafe with curtains and an awning
+        bt = mirror_tile(red[4:380, 2:158]); wall = tile(rs(bt, int(bt.shape[1] * .5), int(bt.shape[0] * .5)), W, H)
+        frame = np.array([.92, .92, .9], np.float32); vit = lambda i, w, h: rs(win[55:277, 42:247], w, h)
+        plinth = np.ones((40, W, 3), np.float32) * np.array([.28, .2, .17], np.float32)
+    else:              # white boutique: big dark glass, mannequins
+        wall = detail_from(conc[4:384, 4:184], (.9, .89, .86), W, scale=1.3, amt=.35)[:H]
+        frame = np.array([.75, .62, .3], np.float32)
+        def vit(i, w, h):
+            v = np.ones((h, w, 3), np.float32) * np.array([.2, .19, .22], np.float32)
+            for m in range(3):  # mannequin silhouettes in bright clothes
+                cx = int(w * (m + .5) / 3); c = np.array([[.85, .2, .3], [.95, .95, .95], [.2, .45, .85]][(m + i) % 3], np.float32)
+                cv2.circle(v, (cx, int(h * .18)), max(3, w // 22), (.8, .7, .62), -1)
+                cv2.rectangle(v, (cx - w // 14, int(h * .26)), (cx + w // 14, int(h * .66)), c.tolist(), -1)
+                cv2.rectangle(v, (cx - w // 20, int(h * .66)), (cx + w // 20, int(h * .95)), (.12, .12, .14), -1)
+            v[: int(h * .08)] = (1, .95, .8)  # lamp strip
+            return glass_over(v, .5)
+        plinth = np.ones((40, W, 3), np.float32) * .8
+    col = wall[:H, :W].copy(); col[H - 40:] = plinth
+    stick = [('24', (255, 214, 0), (40, 40, 40)), ('-30%', (230, 30, 40), (255, 255, 255)), ('ОТКРЫТО', (30, 140, 60), (255, 255, 255)), ('СКИДКИ', (255, 120, 0), (255, 255, 255))]
     for i in range(4):
-        cx = (i * 4 + 2) * ppm; w = int(2.7 * ppm); x0 = int(cx - w / 2); y0, y1 = 34, H - 50
+        cx = (i * 4 + 2) * ppm; w = int(2.7 * ppm); x0 = int(cx - w / 2)
         col[y0 - 6:y1 + 6, x0 - 6:x0 + w + 6] = frame
-        v = rs(vit, w, y1 - y0) * (1 + .06 * (i % 2))
-        col[y0:y1, x0:x0 + w] = v; vit_e[y0:y1, x0:x0 + w] = 1
-        col[y1 + 6:y1 + 12, x0 - 10:x0 + w + 10] = (.7, .7, .7)  # sill
-    gl = vit_e
+        col[y0:y1, x0:x0 + w] = vit(i, w, y1 - y0); e[y0:y1, x0:x0 + w] = 1
+        col[y1 + 6:y1 + 12, x0 - 10:x0 + w + 10] = (.7, .7, .7)
+        if variant in (1, 3) and i % 2 == 0:
+            t, bg, fg = stick[(i // 2 + variant) % 4]; col = text_on(col, x0 + w // 2, y1 - 16, t, 15, fg, bg)
+    if variant == 2:  # striped awning over every window
+        for i in range(4):
+            cx = (i * 4 + 2) * ppm; w = int(3.1 * ppm); x0 = int(cx - w / 2)
+            for k in range(0, w, 14): col[8:30, x0 + k:x0 + min(w, k + 7)] = (.75, .1, .12); col[8:30, x0 + k + 7:x0 + min(w, k + 14)] = (.95, .93, .9)
+            col[30:34, x0:x0 + w] *= .5
+    return col, e
+
+def shops():
+    shop = debrand_shop(load('shop')); conc, red, win = load('conc'), load('red'), load('win')
+    cols, es = [], []
+    for v in range(4):
+        c, e = shop_strip(v, shop, conc, red, win); cols.append(c); es.append(e)
+    col = np.concatenate(cols[::-1], 0); gl = np.concatenate(es[::-1], 0)  # variant k sits at v = k/4 .. (k+1)/4
     hgt = height_of(col); save('shop_c.webp', col, 86); save('shop_n.webp', normal(hgt, 4), 82)
     l = lum(col); save('shop_orm.webp', np.dstack([np.ones_like(l), np.clip(.85 - gl * .7, .1, 1), gl * .3]), 82)
-    save('shop_e.webp', rs(col * gl[..., None] * 1.25, 512, 128), 80)
-    # doors: shop glass door (de-branded) and entrance metal door of a panel house
-    sd = shop[58:244, 118:252]; save('door_shop.webp', rs(sd, 256, 360), 86)
+    save('shop_e.webp', rs(col * gl[..., None] * 1.25, 512, 512), 80)
+    # doors: shop glass door (de-branded) in four frame colours, entrance metal door of a panel house
+    sd = rs(shop[58:244, 118:252], 256, 360)
+    hsv = cv2.cvtColor((sd * 255).astype(np.uint8), cv2.COLOR_RGB2HSV).astype(np.float32)
+    green = np.clip((hsv[..., 1] - 50) / 40, 0, 1) * ((hsv[..., 0] > 47) & (hsv[..., 0] < 95)) * np.clip((hsv[..., 2] - 20) / 30, 0, 1)
+    green = cv2.morphologyEx(green.astype(np.float32), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))  # drop thin JPEG fringes around the stickers
+    green = cv2.GaussianBlur(cv2.dilate(green, np.ones((3, 3), np.uint8)), (0, 0), .8)[..., None]
+    l = lum(sd)[..., None]
+    for k, c in enumerate([None, (.75, .12, .12), (.13, .13, .15), (.88, .88, .9)]):
+        out = sd if c is None else sd * (1 - green) + np.clip(np.array(c, np.float32) * (.5 + l), 0, 1) * green
+        save('door_shop%s.webp' % ('' if k == 0 else k), out, 86)
     door = load('door'); save('door_house.webp', rs(door[100:352, 66:236], 256, 360), 86)
     save('canopy.webp', rs(door[18:46, 8:290], 256, 32), 86)
 

@@ -64,7 +64,7 @@ function drawMap() {
   drawRoute(mg, px, pz, sc);
   if (S.wanted > 0 && police.seenT > 1) { mg.strokeStyle = 'rgba(255,60,60,.9)'; mg.fillStyle = 'rgba(255,40,40,.13)'; mg.lineWidth = 2 / sc; mg.beginPath(); mg.arc(police.lastX - px, police.lastZ - pz, searchR(), 0, 7); mg.fill(); mg.stroke(); }
   const dot = (x, z, col, r = 5) => { mg.fillStyle = col; mg.beginPath(); mg.arc(x - px, z - pz, r / sc, 0, 7); mg.fill(); mg.strokeStyle = '#000'; mg.lineWidth = 1.5 / sc; mg.stroke(); };
-  for (const d of doors) { if (d.kind === 'shop') dot(d.x, d.z, '#29b6f6', 6); else if (d.kind === 'mansion') dot(d.x, d.z, '#ffd54a', 8); }
+  const mr = (R + 10) / sc; for (const d of doors) { if (Math.abs(d.x - px) > mr || Math.abs(d.z - pz) > mr) continue; if (d.shop === 'guns') dot(d.x, d.z, '#ff5252', 6); else if (d.kind === 'shop') dot(d.x, d.z, '#29b6f6', 4); else if (d.kind === 'mansion') dot(d.x, d.z, '#ffd54a', 8); }
   for (const c of cars) if (c.owned && c !== P.car) dot(c.x, c.z, '#7CFC6A', 5); else if (c.driver === 'cop') dot(c.x, c.z, GT.t % .5 < .25 ? '#ff1744' : '#2979ff', 5);
   for (const c of chars) if (!c.dead && (c.kind === 'enemy' || (c.kind === 'gang' && c.aggro) || ((c.kind === 'cop' || c.kind === 'swat') && S.wanted > 0))) dot(c.x, c.z, c.kind === 'cop' || c.kind === 'swat' ? '#448aff' : '#ff5252', 4);
   if (heli) dot(heli.x, heli.z, '#2979ff', 7);
@@ -127,7 +127,10 @@ function updCamera(dt) {
   const side = !inCar && P.aimT > 0 ? .6 : 0; tx += -Math.cos(camYaw) * side * -1 * 0 + Math.cos(camYaw) * side * -1; tz += Math.sin(camYaw) * side;
   let d = dist;
   const I = P.inside, inB = (x, z) => !I || (Math.abs(x - I.X) < I.W / 2 - .35 && Math.abs(z - I.Z) < I.D / 2 - .35);
-  const blk = (x, z, y) => !inB(x, z) || camBlocked(x, z, y);
+  // v10.2: on foot the camera also stays out of cars (it used to pass through them and the car seemed to blink)
+  const nearCars = inCar ? [] : cars.filter(c => Math.abs(c.x - tx) < 9 && Math.abs(c.z - tz) < 9 && !c.removed);
+  const carHit = (x, z, y) => { for (const c of nearCars) { if (y > c.y + (c.T.roof || 1.6) + .25) continue; const [lx, lz] = toLocal(c, x, z); if (Math.abs(lx) < c.T.W / 2 + .3 && Math.abs(lz) < c.T.L / 2 + .3) return true; } return false; };
+  const blk = (x, z, y) => !inB(x, z) || camBlocked(x, z, y) || (nearCars.length && carHit(x, z, y));
   for (let s = 1; s <= 14; s++) { const t = dist * s / 14; const cx = tx - fx * t * Math.cos(pitch), cz = tz - fz * t * Math.cos(pitch), cy = ty + t * Math.sin(pitch); if (blk(cx, cz, cy) || blk(cx + .3, cz + .3, cy) || blk(cx - .3, cz - .3, cy) || blk(cx + .3, cz - .3, cy) || blk(cx - .3, cz + .3, cy)) { d = Math.max(.9, t - .55); break; } }
   camDist = jump ? d : lerp(camDist || d, d, d < camDist ? 1 : Math.min(1, dt * 3));
   let py = ty + camDist * Math.sin(pitch);

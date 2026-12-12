@@ -167,7 +167,7 @@ function makeCar(type, col) {
   const body = new THREE.Mesh(bodyGeo, bodyMat); body.castShadow = true; body.receiveShadow = true; vis.add(body);
   const panels = G0.panels.map(pd => {
     const piv = new THREE.Group(); piv.position.set(...pd.piv); vis.add(piv);
-    const geo = pd.geo.clone(); const m = new THREE.Mesh(geo, bodyMat); m.castShadow = false; piv.add(m);
+    const geo = pd.geo.clone(); const m = new THREE.Mesh(geo, bodyMat); m.castShadow = false; m.renderOrder = 1; piv.add(m); // drawn after the body: on 16-bit depth phones the overlay used to flicker
     const hole = new THREE.Mesh(pd.hole, pd.name === 'hood' ? engineMat : holeMat); hole.visible = false; vis.add(hole);
     return { ...pd, pivot: piv, mesh: m, holeM: hole, orig: geo.attributes.position.array.slice(), hp: pd.kind === 'side' ? 70 : 60, ang: 0, loose: false, off: false, lz: (pd.z0 + pd.z1) / 2, lx: pd.side * T.W / 2 };
   });
@@ -526,10 +526,10 @@ const _cq = new THREE.Quaternion(), _ce = new THREE.Euler(), _we = new THREE.Eul
 let wheelI = 0;
 const LOD_D = isMobile ? 34 : 48;
 function placeCar(c, dt) {
-  const md = Math.abs(c.x - camera.position.x) + Math.abs(c.z - camera.position.z), near = md < 230;
+  const md = Math.abs(c.x - camera.position.x) + Math.abs(c.z - camera.position.z), near = c.g.visible ? md < 240 : md < 230;
   c.g.visible = near;
   // LOD: far cars draw only the body (panels are an exact overlay of it), no small parts, no shadow
-  const det = md < LOD_D;
+  const det = c.det ? md < LOD_D + 5 : md < LOD_D; // hysteresis: no toggling every frame at the border
   if (c.det !== det) { c.det = det; for (const pn of c.panels) pn.pivot.visible = det; for (const m of c.mirrors) if (m.parent === c.vis) m.visible = det; if (c.fb.parent === c.vis) c.fb.visible = det; if (c.rbm.parent === c.vis) c.rbm.visible = det; }
   const sh = md < (isMobile ? 50 : 80); if (c.body.castShadow !== sh) c.body.castShadow = sh;
   if (c.tumble) { c.g.position.set(c.x, c.y + c.com, c.z); c.g.quaternion.copy(c.q); c.vis.position.y = -c.com; c.vis.rotation.set(0, 0, 0); }

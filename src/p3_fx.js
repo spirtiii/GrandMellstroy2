@@ -20,8 +20,56 @@ function audioInit() {
   mkLoop('skid', 'noise', 1800, 3); mkLoop('rain', 'noise', 3000, .3); mkLoop('rotor', 'noise', 120, .8); mkLoop('wind', 'noise', 500, .5);
 }
 function setLoop(name, vol, freq) { const l = loops[name]; if (!l) return; l.g.gain.setTargetAtTime(vol, AC.currentTime, .05); if (freq !== undefined) { if (l.src.frequency) l.src.frequency.setTargetAtTime(freq, AC.currentTime, .05); else l.filt.frequency.setTargetAtTime(freq, AC.currentTime, .05); } }
+// v10.5 sound kit: layered gunshots with a street-echo tail, real-ish pain voices, bone cracks
+let revIn = null;
+function revBus() {
+  if (revIn) return revIn; const c = AC.createConvolver(), len = AC.sampleRate * 1.9 | 0, b = AC.createBuffer(2, len, AC.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.4) * (i < 400 ? i / 400 : 1); }
+  c.buffer = b; const g = AC.createGain(); g.gain.value = .5; c.connect(g); g.connect(master); return revIn = c;
+}
+function nz(t, dur, f0, f1, type, v, q = .8, send = 0, d = 0) {
+  const s = AC.createBufferSource(); s.buffer = noiseBuffer(); const f = AC.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t + d); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + d + dur);
+  const g = AC.createGain(); g.gain.setValueAtTime(0, t); g.gain.setValueAtTime(v, t + d); g.gain.exponentialRampToValueAtTime(.0008, t + d + dur);
+  s.connect(f); f.connect(g); g.connect(master); if (send) { const sg = AC.createGain(); sg.gain.value = send; g.connect(sg); sg.connect(revBus()); }
+  s.start(t + d, Math.random() * .4); s.stop(t + d + dur + .02);
+}
+function os(t, f0, f1, dur, type, v, send = 0, d = 0) {
+  const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t + d); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + d + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + d + .005); g.gain.exponentialRampToValueAtTime(.0008, t + d + dur);
+  o.connect(g); g.connect(master); if (send) { const sg = AC.createGain(); sg.gain.value = send; g.connect(sg); sg.connect(revBus()); } o.start(t + d); o.stop(t + d + dur + .02);
+}
+function gunshot(t, v, body, dur, thump, crack, send) {
+  nz(t, .03, 6000, 3000, 'highpass', v * crack, .7, send);          // sharp crack
+  nz(t, dur, body * 3, body * .5, 'lowpass', v * 1.1, .9, send);   // muzzle blast
+  os(t, thump, 38, dur * .8, 'sine', v * .9, send * .5);            // chest thump
+}
+function voice(t, v, fem, len = .55, scream = false) {
+  const f0 = (fem ? rand(290, 360) : rand(150, 210)) * (scream ? 1.6 : 1), o = AC.createOscillator(), lfo = AC.createOscillator(), lg = AC.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(f0 * 1.15, t); o.frequency.exponentialRampToValueAtTime(f0 * .72, t + len);
+  lfo.frequency.value = 6.5; lg.gain.value = f0 * .04; lfo.connect(lg); lg.connect(o.frequency);
+  const out = AC.createGain(); out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(v, t + .04); out.gain.setValueAtTime(v, t + len * .6); out.gain.exponentialRampToValueAtTime(.0008, t + len);
+  for (const [ff, q, a] of [[fem ? 850 : 730, 6, 1], [fem ? 1350 : 1150, 7, .6], [2600, 8, .25]]) { const b = AC.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = ff; b.Q.value = q; const bg = AC.createGain(); bg.gain.value = a; o.connect(b); b.connect(bg); bg.connect(out); }
+  out.connect(master); const sg = AC.createGain(); sg.gain.value = .15; out.connect(sg); sg.connect(revBus());
+  o.start(t); lfo.start(t); o.stop(t + len + .05); lfo.stop(t + len + .05);
+}
+const SFX2 = {
+  pistol: (t, v) => gunshot(t, v, 1500, .22, 140, .8, .35),
+  revolver: (t, v) => { gunshot(t, v * 1.2, 1100, .32, 110, 1, .45); },
+  smg: (t, v) => gunshot(t, v * .8, 1800, .11, 160, .6, .22),
+  ak: (t, v) => gunshot(t, v * .95, 1300, .16, 120, .8, .3),
+  shotgun: (t, v) => { gunshot(t, v * 1.3, 700, .45, 90, 1, .5); nz(t, .25, 900, 300, 'bandpass', v * .5, 1, .2, .02); },
+  sniper: (t, v) => { gunshot(t, v * 1.4, 1000, .5, 80, 1.3, .7); nz(t, .9, 600, 120, 'lowpass', v * .35, .7, .6, .08); },
+  rpg: (t, v) => { nz(t, .7, 1800, 200, 'bandpass', v * .9, .6, .3); os(t, 220, 60, .5, 'sawtooth', v * .15, .2); },
+  boom: (t, v) => { nz(t, 1.8, 900, 40, 'lowpass', v * 1.6, .7, .6); os(t, 90, 28, 1.2, 'sine', v * 1.2, .3); nz(t, .3, 4000, 1500, 'highpass', v * .4, .7, .3); },
+  crash: (t, v) => { nz(t, .5, 400, 120, 'lowpass', v * 1.2, .8, .25); nz(t, .35, 3000, 1500, 'bandpass', v * .5, 2, .2, .02); os(t, 700, 420, .25, 'triangle', v * .12, .1, .03); },
+  slash: (t, v) => nz(t, .16, 2500, 7000, 'highpass', v * .6, 1.2, .1),
+  pain: (t, v) => voice(t, v * .5, Math.random() < .4, rand(.4, .75)),
+  scream: (t, v) => voice(t, v * .55, Math.random() < .6, rand(.7, 1.1), true),
+  crack: (t, v) => { nz(t, .04, 5000, 3000, 'highpass', v * 1.1, 1, .1); nz(t, .07, 1800, 900, 'bandpass', v * .8, 6, .1, .01); },
+};
 function sfx(type, vol = 1) {
   if (!AC) return; const t = AC.currentTime; vol = clamp(vol, 0, 1.4); if (vol < .03) return;
+  if (SFX2[type]) { SFX2[type](t, vol); return; }
   const g = AC.createGain(); g.connect(master);
   const noiseHit = (dur, f, q = 1, v = .8, type = 'bandpass') => { const s = AC.createBufferSource(); s.buffer = noiseBuffer(); const bp = AC.createBiquadFilter(); bp.type = type; bp.frequency.value = f; bp.Q.value = q; s.connect(bp); bp.connect(g); g.gain.setValueAtTime(v * vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.start(t, Math.random() * .3); s.stop(t + dur); };
   const tone = (f1, f2, dur, type = 'square', v = .25, d = 0) => { const o = AC.createOscillator(); const gg = AC.createGain(); gg.connect(master); o.type = type; o.frequency.setValueAtTime(f1, t + d); o.frequency.exponentialRampToValueAtTime(f2, t + d + dur); o.connect(gg); gg.gain.setValueAtTime(0, t); gg.gain.setValueAtTime(v * vol, t + d); gg.gain.exponentialRampToValueAtTime(.001, t + d + dur); o.start(t + d); o.stop(t + d + dur); };
@@ -77,7 +125,7 @@ class SoftPool {
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
     g.setAttribute('alpha', new THREE.BufferAttribute(this.al, 1)); g.setAttribute('size', new THREE.BufferAttribute(this.sz, 1));
     const m = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, scale: { value: innerHeight / 2 } }, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      vertexShader: 'attribute float alpha; attribute float size; attribute vec3 color; varying float vA; varying vec3 vC; uniform float scale; void main(){ vA=alpha; vC=color; vec4 mv=modelViewMatrix*vec4(position,1.); float z=-mv.z; gl_PointSize = min(size*scale/max(z,.6), 140.); vA *= clamp((z-.4)/1.2, 0., 1.); gl_Position=projectionMatrix*mv; }',
+      vertexShader: 'attribute float alpha; attribute float size; attribute vec3 color; varying float vA; varying vec3 vC; uniform float scale; void main(){ vA=alpha; vC=color; vec4 mv=modelViewMatrix*vec4(position,1.); float z=-mv.z; gl_PointSize = min(size*scale/max(z,.6), 90.); vA *= clamp((z-1.2)/3., 0., 1.); gl_Position=projectionMatrix*mv; }',
       fragmentShader: 'uniform sampler2D map; varying float vA; varying vec3 vC; void main(){ vec4 t=texture2D(map, gl_PointCoord); gl_FragColor=vec4(vC*t.rgb, t.a*vA); if(gl_FragColor.a<.01) discard; }' });
     this.pts = new THREE.Points(g, m); this.pts.frustumCulled = false; this.pts.renderOrder = 5; scene.add(this.pts);
   }

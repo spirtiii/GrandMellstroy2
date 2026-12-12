@@ -70,9 +70,30 @@ function hurtChar(c, dmg, src, sx, sz, vx = 0, vy = 0, vz = 0) {
     if (c.onDeath) c.onDeath(c);
   } else if ((src === 'car' || src === 'boom') && (Math.abs(vx) + Math.abs(vz) > 3)) {
     startRagdoll(c.h, vx, vy, vz, rand(-2, 2)); c.downT = 2.6;
-  }
+    if (src === 'car' && Math.random() < .45) breakBone(c, 'leg');
+  } else woundReact(c, src);
 }
-function panicChar(c, x, z) { if (c.kind !== 'ped' || c.dead || c.hidden || c.role === 'busker') return; if (c.state !== 'flee' && c.state !== 'cower' && Math.random() < .35) bubble(c, pick(PANIC), 1.4); if (c.state !== 'flee' && Math.random() < .25) sfx('scream', volAt(c.x, c.z) * .5); c.threat = { x, z }; const d = Math.hypot(c.x - x, c.z - z); c.state = d < 7 && Math.random() < .4 ? 'cower' : 'flee'; c.stateT = c.state === 'cower' ? rand(1.5, 3) : 0; }
+// v10.5: being shot hurts — they grab the wound, scream at you, limp, fall and crawl away; bats and cars break bones
+const PAIN = { leg: ['А-а-а! Нога!!!', 'Моя нога!', 'Ты мне ногу прострелил!'], arm: ['Рука! Моя рука!', 'Ай! Руку задел!', 'Больно же!!!'], torso: ['А-а-а-а!', 'Ты больной?!', 'За что?!', 'Скорую!!!'], head: ['Голова…', 'Я ничего не вижу!', 'Аааай!'] };
+const CURSE = ['Мелстрой, ты псих!', 'Я на тебя заяву напишу!', 'Совсем с ума сошёл?!', 'Чтоб тебя!', 'Я тебя запомнил!'];
+function woundReact(c, src) {
+  if (src === 'fire' || src === 'npc' && c.kind !== 'ped') return;
+  const gun = src === 'gun' || src === 'shotgun', z = gun ? pick(['leg', 'leg', 'arm', 'torso', 'torso', 'head']) : src === 'knife' ? pick(['arm', 'torso']) : null;
+  if (src === 'bat' && Math.random() < .35) breakBone(c, pick(['leg', 'arm']));
+  if (!z) return;
+  c.h.wound = z; c.woundT = rand(6, 12); sfx('pain', volAt(c.x, c.z) * (c.h.fem ? 1.1 : 1));
+  if (gun && Math.random() < .3) { startRagdoll(c.h, rand(-1, 1), .4, rand(-1, 1), rand(-1, 1)); c.downT = 1.4; }
+  bubble(c, Math.random() < .6 ? pick(PAIN[z]) : pick(CURSE), 2);
+  if (c.kind === 'ped' && z === 'leg' && Math.random() < .55) { c.crawlT = rand(7, 13); c.state = 'crawl'; }
+  else if (z === 'leg') c.limp = true;
+}
+function breakBone(c, part) {
+  if (c.dead) return; sfx('crack', volAt(c.x, c.z)); c.h.wound = part === 'leg' ? 'leg' : 'arm'; c.woundT = 30;
+  if (part === 'leg') { c.limp = true; if (c.kind === 'ped' && Math.random() < .6) { c.crawlT = rand(10, 16); c.state = 'crawl'; } }
+  bubble(c, part === 'leg' ? pick(['КРАК! Нога сломана!!!', 'Я ногу сломал!', 'Не могу идти!']) : pick(['Рука сломана!', 'Хрусть… моя рука!']), 2.2);
+  if (Math.hypot(c.x - P.x, c.z - P.z) < 30 && Math.random() < .5) chatMsg(pick(['ХРУСТ 💀', 'это перелом', 'жёстко']), 'hot');
+}
+function panicChar(c, x, z) { if (c.kind !== 'ped' || c.dead || c.hidden || c.role === 'busker' || c.state === 'crawl') return; if (c.state !== 'flee' && c.state !== 'cower' && Math.random() < .35) bubble(c, pick(PANIC), 1.4); if (c.state !== 'flee' && Math.random() < .25) sfx('scream', volAt(c.x, c.z) * .5); c.threat = { x, z }; const d = Math.hypot(c.x - x, c.z - z); c.state = d < 7 && Math.random() < .4 ? 'cower' : 'flee'; c.stateT = c.state === 'cower' ? rand(1.5, 3) : 0; }
 function groupAggro(c) { c.aggro = true; for (const o of chars) if (o !== c && !o.dead && ((c.group && o.group === c.group) || (c.kind === 'gang' && o.kind === 'gang' && Math.hypot(o.x - c.x, o.z - c.z) < 30))) o.aggro = true; }
 const cashDrops = [];
 const cashGeo = new THREE.BoxGeometry(.5, .12, .28), cashMat = new THREE.MeshLambertMaterial({ color: 0x43a047, emissive: 0x1b5e20, emissiveIntensity: .4 });
@@ -123,13 +144,14 @@ function addWanted(n) {
 /* =================== CHARACTER UPDATE =================== */
 const _tgt = { x: 0, z: 0 };
 function moveChar(c, dx, dz, sp, dt, face = true) {
-  const d = Math.hypot(dx, dz); if (d < 1e-3) return;
+  const d = Math.hypot(dx, dz); if (d < 1e-3) return; if (c.limp) sp *= .45;
   c.x += dx / d * sp * dt; c.z += dz / d * sp * dt;
   if (face) c.yaw += angDiff(c.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 9);
   c.speed = sp;
 }
 function updChar(c, dt) {
   const h = c.h;
+  if (c.woundT > 0) { c.woundT -= dt; if (c.woundT <= 0) h.wound = null; }
   if (c.dead) {
     c.deadT += dt; if (h.rd && c.deadT < 8) stepRagdoll(h, dt);
     if (h.rd) { c.x = h.rd.pts[3].p.x; c.z = h.rd.pts[3].p.z; }
@@ -183,6 +205,12 @@ function updPed(c, dt, dP) {
   if (c.hidden) return roleThink(c, dt, dP) || 'idle';
   if (gunfireT > 0 && c.state !== 'flee' && c.state !== 'cower' && c.state !== 'fight' && Math.hypot(gunfireX - c.x, gunfireZ - c.z) < 32) panicChar(c, gunfireX, gunfireZ);
   if (c.state === 'taxi') { c.yaw = Math.atan2(P.x - c.x, P.z - c.z); return Math.sin(GT.t * 3) > 0 ? 'phone' : 'idle'; }
+  if (c.state === 'crawl') { // crawling away from Mellstroy, groaning
+    c.crawlT -= dt; const dx = c.x - P.x, dz = c.z - P.z; moveChar(c, dx, dz, .5, dt);
+    if (Math.random() < dt * .25) { bubble(c, pick(['Помогите…', 'Скорую…', 'Не добивай!', 'Ох…']), 1.6); sfx('pain', volAt(c.x, c.z) * .5); }
+    if (c.crawlT <= 0) { c.state = 'actor'; c.actMode = 'sit'; c.keep = false; setTimeout(() => { if (!c.removed && !c.dead) { c.state = 'flee'; c.threat = { x: P.x, z: P.z }; } }, 9000); }
+    return 'crawl';
+  }
   if (c.state === 'cower') { c.stateT -= dt; if (c.stateT <= 0) c.state = 'flee'; return 'cower'; }
   if (c.state === 'film') { c.stateT -= dt; c.yaw += angDiff(c.yaw, Math.atan2(c.filmX - c.x, c.filmZ - c.z)) * Math.min(1, dt * 4); if (c.stateT <= 0) c.state = 'walk'; return 'film'; }
   if (c.state === 'call') {
@@ -440,7 +468,7 @@ function updPolice(dt) {
   copSpawnT -= dt;
   if (w > 0 && copSpawnT <= 0) {
     copSpawnT = 5; // v10.3: police is less sticky
-    const wantCars = [0, 1, 1, 2, 3, 4][w], wantFoot = [0, 1, 2, 3, 5, 7][w];
+    const wantCars = [0, 1, 2, 3, 5, 6][w], wantFoot = [0, 1, 2, 3, 5, 7][w]; // v10.5: bigger car chases from 2 stars
     if (copCars.length < wantCars) spawnTraffic(w >= 5 && !copCars.some(c => c.type === 'swat') ? 'swat' : 'police', police.lastX, police.lastZ, 60, 120, 'cop');
     if (footCops.length < wantFoot) {
       for (let t = 0; t < 10; t++) { const a = rand(0, 6.28), r = rand(40, 60), x = police.lastX + Math.sin(a) * r, z = police.lastZ + Math.cos(a) * r; if (!pointBlocked(x, z) && Math.abs(x) < HALF && Math.abs(z) < HALF) { _v.set(x, 1, z).project(camera); if (_v.z < 1 && Math.abs(_v.x) < 1 && Math.abs(_v.y) < 1) continue; spawnChar(w >= 4 && Math.random() < .5 ? 'swat' : 'cop', x, z); break; } }
@@ -449,7 +477,7 @@ function updPolice(dt) {
   // roadblocks
   if (w >= 3 && P.car && speedOf(P.car) > 10) { roadblockT -= dt; if (roadblockT <= 0) { roadblockT = 30; makeRoadblock(); } }
   // helicopter
-  if (w >= 4 && !heli) spawnHeli(); if (heli) updHeli(dt);
+  if (w >= 3 && !heli) spawnHeli(); if (heli) updHeli(dt);
   // seen / evade
   if (w > 0) {
     const seen = copSees(P.x, P.z, 38);

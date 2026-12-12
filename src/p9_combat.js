@@ -52,9 +52,11 @@ function playerCombat(dt) {
   crossEl.style.display = W.melee ? 'none' : 'block'; crossEl.classList.toggle('lock', !!curTarget);
   if (!input.fire || P.fireCd > 0 || P.downT > 0 || P.getupT > 0) return;
   if (W.throw) {
+    if (W.proj && (S.ammo[S.cur] || 0) <= 0) { toast('Кончились — купи в оружейке', 'bad', 1400); S.cur = 'fist'; updHud(); P.fireCd = .5; return; }
+    const proj = W.proj || 'snow'; if (W.proj) { S.ammo[S.cur]--; updHud(); }
     P.fireCd = W.rate; P.aimT = .8; const tgt = curTarget; const yaw = tgt ? Math.atan2(tgt.x - P.x, tgt.z - P.z) : camYaw; if (!inCar) P.yaw = yaw; P.h.anim.throwT = .45; P.h.anim.mode = 'throw';
     const d = tgt ? Math.hypot(tgt.x - P.x, tgt.z - P.z) : 18; const tx = tgt ? tgt.x : P.x + Math.sin(yaw) * d, tz = tgt ? tgt.z : P.z + Math.cos(yaw) * d, ty = tgt ? (tgt.y || 0) + 1.2 : P.y + 1.4 - Math.sin(camPitch - .26) * d * .5;
-    setTimeout(() => throwSnowball('player', P.x + Math.sin(yaw) * .4, (P.car ? P.car.y + 1.5 : P.y + 1.6), P.z + Math.cos(yaw) * .4, tx, ty, tz), 180); sfx('whoosh', .3);
+    setTimeout(() => throwSnowball('player', P.x + Math.sin(yaw) * .4, (P.car ? P.car.y + 1.5 : P.y + 1.6), P.z + Math.cos(yaw) * .4, tx, ty, tz, proj), 180); sfx('whoosh', .3);
     input.fire = input.keys.KeyJ || false; return;
   }
   // the weapon is on the back/hip: draw it first, the shot goes off once it's in the hand
@@ -64,9 +66,9 @@ function playerCombat(dt) {
   const tgt = curTarget;
   const yaw = tgt ? Math.atan2(tgt.x - P.x, tgt.z - P.z) : camYaw; if (!inCar) P.yaw = yaw;
   if (W.melee) {
-    P.h.anim.punch = .28; P.h.anim.punchSide = !P.h.anim.punchSide; sfx(S.cur === 'bat' ? 'bat' : 'punch', .6);
+    P.h.anim.punch = .28; P.h.anim.punchSide = !P.h.anim.punchSide; sfx(S.cur === 'bat' ? 'bat' : S.cur === 'knife' ? 'slash' : 'punch', .6);
     setTimeout(() => {
-      for (const c of chars) { if (c.dead) continue; const dx = c.x - P.x, dz = c.z - P.z, d = Math.hypot(dx, dz); if (d < W.range && Math.abs(angDiff(P.yaw, Math.atan2(dx, dz))) < 1) { hurtChar(c, W.dmg, 'punch', P.x, P.z); if (S.cur === 'bat' && c.hp > 0 && Math.random() < .5) { startRagdoll(c.h, dx / d * 5, 3, dz / d * 5, 2); c.downT = 2.2; } break; } }
+      for (const c of chars) { if (c.dead) continue; const dx = c.x - P.x, dz = c.z - P.z, d = Math.hypot(dx, dz); if (d < W.range && Math.abs(angDiff(P.yaw, Math.atan2(dx, dz))) < 1) { hurtChar(c, W.dmg, S.cur === 'knife' ? 'knife' : S.cur === 'bat' ? 'bat' : 'punch', P.x, P.z); if (S.cur === 'bat' && c.hp > 0 && Math.random() < .5) { startRagdoll(c.h, dx / d * 5, 3, dz / d * 5, 2); c.downT = 2.2; } break; } }
       for (const p of propsNear(P.x, P.z, 2.5)) { const d = Math.hypot(p.x - P.x, p.z - P.z); if (d < 1.8 && p.T.mass < 50) kickProp(p, Math.sin(P.yaw) * 7, 3, Math.cos(P.yaw) * 7); }
       hitCritter(P.x + Math.sin(P.yaw), P.z + Math.cos(P.yaw), 1.3, S.cur === 'bat' ? 30 : 12);
     }, 120);
@@ -77,12 +79,12 @@ function playerCombat(dt) {
   if (S.cur === 'shotgun') P.h.anim.pump = .5; if (S.cur === 'rpg') P.h.anim.reload = 1.3;
   gunfireT = 2.5; gunfireX = P.x; gunfireZ = P.z; addCrime('shoot', P.x, P.z);
   // camera kick, per weapon
-  const KICK = { pistol: [.022, .006, .05], uzi: [.009, .012, .03], shotgun: [.065, .02, .16], rpg: [.09, .01, .3] }[S.cur] || [.015, .005, .04];
+  const KICK = { pistol: [.022, .006, .05], uzi: [.009, .012, .03], shotgun: [.065, .02, .16], rpg: [.09, .01, .3], revolver: [.05, .01, .1], ak: [.014, .016, .05], sniper: [.08, .006, .2] }[S.cur] || [.015, .005, .04];
   camPitch = clamp(camPitch - KICK[0], -.35, 1.1); camYaw += (Math.random() - .5) * KICK[1] * 2; shakeT = Math.max(shakeT, KICK[2]);
   if (S.cur === 'shotgun' || S.cur === 'rpg') { P.x -= Math.sin(yaw) * (S.cur === 'rpg' ? .35 : .12); P.z -= Math.cos(yaw) * (S.cur === 'rpg' ? .35 : .12); }
   if (!inCar && S.cur !== 'rpg') ejectShell(yaw, S.cur === 'shotgun');
   const by = inCar ? P.car.y + 1.4 : P.y + 1.45;
-  const fwd = { pistol: .85, uzi: .95, shotgun: 1.25, rpg: 1.1 }[S.cur] || .8, side = S.cur === 'rpg' ? .22 : .3;
+  const fwd = { pistol: .85, uzi: .95, shotgun: 1.25, rpg: 1.1, revolver: .9, ak: 1.3, sniper: 1.55 }[S.cur] || .8, side = S.cur === 'rpg' ? .22 : .3;
   const mz = V3(P.x + Math.sin(yaw) * fwd + Math.cos(yaw) * side, by + (S.cur === 'rpg' ? .2 : 0), P.z + Math.cos(yaw) * fwd - Math.sin(yaw) * side);
   glowAt(mz.x, mz.y, mz.z, 0xffc046, S.cur === 'shotgun' ? 2.4 : S.cur === 'rpg' ? 3 : 1.4, .05); muzzleFlash(mz, yaw, S.cur);
   if (S.cur === 'rpg') { const bx = P.x - Math.sin(yaw) * .9, bz = P.z - Math.cos(yaw) * .9; smoke(bx, by + .2, bz, 0xbdbdbd, 3, 1.4); }
@@ -114,13 +116,14 @@ function playerCombat(dt) {
       const dmax = hit ? hit.d : W.range; let hc = null, hd = dmax;
       for (const c of chars) { if (c.dead) continue; const rx = c.x - P.x, rz = c.z - P.z, f = rx * sx + rz * sz; if (f < .5 || f > hd) continue; if (Math.abs(rx * sz - rz * sx) < .5) { hc = c; hd = f; } }
       if (hc) { hurtChar(hc, W.dmg, n > 1 ? 'shotgun' : 'gun', P.x, P.z, sx * 3, 1, sz * 3); tracer(mz, V3(hc.x, hc.y + 1.3, hc.z)); continue; }
+      { let dd = null, df = hd; for (const dg of dogs) { if (dg.dead) continue; const rx = dg.x - P.x, rz = dg.z - P.z, f = rx * sx + rz * sz; if (f < .5 || f > df) continue; if (Math.abs(rx * sz - rz * sx) < .45) { dd = dg; df = f; } } if (dd) { hitDog(dd.x, dd.z, .3, W.dmg); tracer(mz, V3(dd.x, .5, dd.z)); continue; } }
       const ey = clamp(by - Math.sin(camPitch - .26) * dmax * .6, .05, 30);
       const end = V3(P.x + sx * dmax, ey, P.z + sz * dmax); tracer(mz, end);
       if (hit && ey < hit.b.h) { holeD.add(hit.x, ey, hit.z, hit.nx, 0, hit.nz, rand(.12, .2)); sparks(hit.x, ey, hit.z, 3); if (Math.random() < .3) sfx('ric', .3); }
       else if (ey < .3) { holeD.add(end.x, groundY(end.x, end.z) + .02, end.z, 0, 1, 0, .15); smoke(end.x, .2, end.z, 0x8d8d8d, .8, .4); }
     }
   }
-  if (S.cur === 'pistol' || S.cur === 'shotgun') { if (!input.keys.KeyJ && !isMobile) input.fire = !!document.pointerLockElement && input.fire; }
+  if (S.cur === 'pistol' || S.cur === 'shotgun' || S.cur === 'revolver' || S.cur === 'sniper') { if (!input.keys.KeyJ && !isMobile) input.fire = !!document.pointerLockElement && input.fire; }
 }
 const rocketGeo = new THREE.CylinderGeometry(.08, .1, .8, 8).rotateX(Math.PI / 2);
 function fireRocket(from, tgt, yaw) {
@@ -201,8 +204,8 @@ function updCars(dt) {
     }
     if (c.driver === 'npc' && c.ai && c.ai.mode === 'pullover') {
       const t = c.ai.tgt; c.ai.t += dt;
-      if (!t || t.removed || t.dead || t.driver !== 'npc' || c.ai.t > 40) relane(c);
-      else { const d = aiPursue(c, dt, .75, t); if (d < 10) { c.thr = 0; c.brake = 1; t.ai.pulled = 12; if (!c.ai.caught) { c.ai.caught = GT.t; if (t.dh) bubble(t.dh, pick(['Начальник, я трезвый!', 'Это не моя машина!', 'Я только кефир пил!']), 2.4); setTimeout(() => { if (c.dh && !c.removed) bubble(c.dh, pick(['Дыхните!', 'Права и техпаспорт!', 'Выходим из машины!']), 2); }, 1800); } if (GT.t - c.ai.caught > 11) { t.drunk = false; c.ai.caught = 0; relane(c); } } }
+      if (!t || t.removed || t.dead || t.driver !== 'npc' || c.ai.t > (c.ai.chase ? 130 : 40)) relane(c);
+      else { const d = aiPursue(c, dt, c.ai.chase ? 1.15 : .75, t); if (d < 10 && !c.ai.chase) { c.thr = 0; c.brake = 1; t.ai.pulled = 12; if (!c.ai.caught) { c.ai.caught = GT.t; if (t.dh) bubble(t.dh, pick(['Начальник, я трезвый!', 'Это не моя машина!', 'Я только кефир пил!']), 2.4); setTimeout(() => { if (c.dh && !c.removed) bubble(c.dh, pick(['Дыхните!', 'Права и техпаспорт!', 'Выходим из машины!']), 2); }, 1800); } if (GT.t - c.ai.caught > 11) { t.drunk = false; c.ai.caught = 0; relane(c); } } }
     }
     else if (c.driver === 'npc' && c.ai) { if (c.ai.mode === 'angry') { c.ai.t -= dt; aiPursue(c, dt, .85); if (c.ai.t <= 0 || P.inside) c.ai.mode = 'flee', c.ai.t = 5; } else if (c.ai.mode === 'chase') aiPursue(c, dt); else aiLane(c, dt); }
     else if (c.driver === 'cop') {
@@ -215,7 +218,8 @@ function updCars(dt) {
     else if (c.driver === 'racer') aiRace(c, dt);
     else if (c.driver !== 'player' && c.driver !== 'script') { c.thr = 0; c.brake = 1; c.steer = 0; c.hand = false; }
     if (CS.on && c.driver === 'npc' && Math.abs(c.x - P.x) + Math.abs(c.z - P.z) < 55) { c.thr = 0; c.brake = 1; }
-    carPhysics(c, dt);
+    // v10.5: fast cars move in small steps and test other cars in between (at high speed they used to pass through)
+    { const sp = speedOf(c), n = Math.min(5, Math.ceil(sp * dt / .55)); if (n > 1) { const nb = cars.filter(o => o !== c && Math.abs(o.x - c.x) + Math.abs(o.z - c.z) < 30); for (let k = 0; k < n; k++) { carPhysics(c, dt / n); for (const o of nb) carVsCar(c, o); } } else carPhysics(c, dt); }
     carVsProps(c); carPotholes(c); carVsDrifts(c); carVsSnowmen(c); carTracks(c, dt); if (c.type === 'plow') plowWork(c, dt);
     placeCar(c, dt);
     if (c.dh) { c.dh.carMat = seatMatrix(c, c.dh.carMat || new THREE.Matrix4()); c.dh.anim.steer = c.steer; if (c.g.visible) animate(c.dh, dt); c.dh.visible = c.g.visible; }
@@ -235,7 +239,7 @@ function populate(dt) {
   for (let i = chars.length - 1; i >= 0; i--) { const c = chars[i]; if (c.keep) continue; if ((c.dead && c.deadT > 30 && !near(c, 40)) || !near(c, 140)) removeChar(c); }
   for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.keep || c === P.car || c.owned) continue; if (!near(c, 180)) removeCar(c); }
   const peds = chars.filter(c => c.kind === 'ped' && !c.dead).length;
-  const want = (TOD.night > .6 ? 20 : TOD.rain > .5 ? 22 : 36) * (isMobile ? .85 : 1.15);
+  const want = (TOD.night > .6 ? 24 : TOD.rain > .5 ? 26 : 42) * (isMobile ? .8 : 1.1);
   if (peds < want) {
     for (let t = 0; t < 5; t++) {
       const n = NAV[irand(0, NAV.length - 1)]; const d = Math.hypot(n.x - P.x, n.z - P.z); if (d < 35 || d > 100) continue;

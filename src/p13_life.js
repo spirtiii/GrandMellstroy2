@@ -3,16 +3,44 @@
 /* ---------- snowballs ---------- */
 const snowballs = [];
 const sbGeo = new THREE.SphereGeometry(.12, 8, 6);
-function throwSnowball(from, x, y, z, tx, ty, tz) {
+const grenGeo = new THREE.SphereGeometry(.1, 8, 6), grenMat = lam(0x4e5a3a), molMat = lam(0x2e7d32);
+function throwSnowball(from, x, y, z, tx, ty, tz, kind = 'snow') {
   const d = Math.hypot(tx - x, tz - z), t = clamp(d / 16, .35, 1.1);
   const v = V3((tx - x) / t, (ty - y) / t + 9.8 * t * .5, (tz - z) / t);
-  const m = new THREE.Mesh(sbGeo, snowMat); m.position.set(x, y, z); scene.add(m);
-  snowballs.push({ m, v, t: 3, from });
+  const m = new THREE.Mesh(kind === 'snow' ? sbGeo : grenGeo, kind === 'grenade' ? grenMat : kind === 'molotov' ? molMat : snowMat); m.position.set(x, y, z); if (kind === 'molotov') m.scale.set(.8, 1.6, .8); scene.add(m);
+  snowballs.push({ m, v, t: kind === 'grenade' ? 2.3 : 3, from, kind });
+}
+// v10.5: burning puddles from Molotov cocktails
+const fires = [];
+function fireArea(x, z, from) {
+  fires.push({ x, z, t: 7 }); sfx('boom', volAt(x, z) * .35); sfx('glass', volAt(x, z) * .6);
+  for (let k = 0; k < 14; k++) fireP.emit(x + rand(-1, 1), .4, z + rand(-1, 1), rand(-3, 3), rand(2, 5), rand(-3, 3), pick([0xff6f00, 0xffd54a, 0xff3d00]), rand(1.5, 3), rand(.4, .8), 1, 1);
+  if (from === 'player') addCrime('shoot', x, z);
+}
+function updFires(dt) {
+  for (let i = fires.length - 1; i >= 0; i--) {
+    const f = fires[i]; f.t -= dt; if (f.t <= 0) { fires.splice(i, 1); continue; }
+    if (Math.random() < dt * 30) fire(f.x + rand(-1.6, 1.6), groundY(f.x, f.z) + .2, f.z + rand(-1.6, 1.6), rand(1, 2.2));
+    if (Math.random() < dt * 4) smoke(f.x, 1.5, f.z, 0x333333, 2.5, 1.6);
+    lg(f.x, .8, f.z, 0xff8a30, 4, .7);
+    for (const c of chars) if (!c.dead && Math.hypot(c.x - f.x, c.z - f.z) < 2.4) { hurtChar(c, dt * 30, 'fire', f.x, f.z); if (!c.burnBub) { c.burnBub = 1; bubble(c, pick(['ГОРЮ!!!', 'АААА! ПОМОГИТЕ!', 'Потушите меня!']), 1.6); sfx('scream', volAt(c.x, c.z)); } }
+    if (!P.car && !P.inside && Math.hypot(P.x - f.x, P.z - f.z) < 2.2) hurtPlayer(dt * 22);
+    for (const c of cars) if (Math.hypot(c.x - f.x, c.z - f.z) < 3) { damageCar(c, dt * 18, 'player'); }
+    hitDog(f.x, f.z, 2.4, dt * 40);
+  }
 }
 function updSnowballs(dt) {
   for (let i = snowballs.length - 1; i >= 0; i--) {
     const b = snowballs[i], p = b.m.position; b.t -= dt; b.v.y -= 9.8 * dt; p.addScaledVector(b.v, dt);
+    if (b.kind === 'grenade') { // bounces, then goes off
+      b.m.rotation.x += dt * 8; const gy = groundY(p.x, p.z) + .1;
+      if (p.y < gy) { p.y = gy; b.v.y = Math.abs(b.v.y) * .35; b.v.x *= .55; b.v.z *= .55; if (Math.abs(b.v.y) > 1) sfx('click', volAt(p.x, p.z) * .4); }
+      if (pointBlocked(p.x, p.z, p.y)) { b.v.x *= -.4; b.v.z *= -.4; p.addScaledVector(b.v, dt * 2); }
+      if (b.t <= 0) { explosion(p.x, p.y, p.z, 7, b.from === 'player' ? 'player' : 'npc'); scene.remove(b.m); snowballs.splice(i, 1); }
+      continue;
+    }
     let hit = p.y < groundY(p.x, p.z) + .05 || pointBlocked(p.x, p.z, p.y) || b.t <= 0;
+    if (b.kind === 'molotov') { if (!hit) for (const c of chars) if (!c.dead && Math.abs(c.x - p.x) < .6 && Math.abs(c.z - p.z) < .6 && p.y < c.y + 2) { hit = true; break; } if (hit) { fireArea(p.x, p.z, b.from); scene.remove(b.m); snowballs.splice(i, 1); } continue; }
     if (!hit && b.from !== 'player' && !P.car && !P.inside && Math.hypot(p.x - P.x, p.z - P.z) < .55 && p.y > P.y + .4 && p.y < P.y + 2.1) { hit = true; snowSplat(); sfx('snowhit', .8); if (Math.random() < .5) chatMsg(pick(['ПОПАЛИ 😂', 'хедшот снежком', 'дети победили'])); }
     if (!hit) for (const c of chars) { if (c === b.from || c.dead || c.downT > 0) continue; if (Math.abs(c.x - p.x) < .5 && Math.abs(c.z - p.z) < .5 && p.y > c.y + .3 && p.y < c.y + 2) { hit = true; snowballHit(c, b); break; } }
     if (!hit && P.car === null) for (const c of cars) if (Math.abs(c.x - p.x) < 2 && Math.abs(c.z - p.z) < 2.5 && p.y < c.y + c.T.roof) { hit = true; break; }
@@ -86,15 +114,33 @@ function makeDog(owner) {
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   const leash = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V3(), V3()]), new THREE.LineBasicMaterial({ color: 0x222222 }));
   leash.frustumCulled = false; scene.add(g); scene.add(leash);
-  const d = { g, legs, tail, owner, leash, x: owner.x + 1, z: owner.z, yaw: 0, ph: 0, barkT: rand(3, 8) }; owner.dog = d; dogs.push(d); return d;
+  const d = { g, legs, tail, owner, leash, x: owner.x + 1, z: owner.z, yaw: 0, ph: 0, barkT: rand(3, 8), hp: 35 }; owner.dog = d; dogs.push(d); return d;
+}
+// v10.5: dogs can be hurt and killed (bullets, fists, cars, explosions); the owner is heartbroken
+function hitDog(x, z, r, dmg) {
+  for (const d of dogs) {
+    if (d.dead || Math.hypot(d.x - x, d.z - z) > r) continue;
+    d.hp -= dmg; sfx('bark', volAt(d.x, d.z)); blood(d.x, .5, d.z, 6);
+    if (d.hp <= 0) {
+      d.dead = true; d.g.rotation.z = Math.PI / 2; d.g.position.y = groundY(d.x, d.z) + .18; d.leash.visible = false; addCrime('assault', d.x, d.z);
+      const o = d.owner; if (!o.dead && !o.removed) { o.state = 'actor'; o.actMode = 'cry'; o.keep = true; bubble(o, pick(['БОБИК!!! НЕЕЕТ!', 'Ты убил мою собаку!!!', 'Изверг! Полиция!']), 3); setTimeout(() => { if (!o.removed && !o.dead) { o.state = 'call'; o.stateT = 4; o.callLvl = 0; o.keep = false; } }, 3500); }
+      if (Math.hypot(d.x - P.x, d.z - P.z) < 40) chatMsg(pick(['СОБАКУ ЗА ЧТО 😡', 'это было жёстко', 'Мелстрой, ну ты чего']), '');
+    } else d.fleeT = 4;
+    return true;
+  }
+  return false;
 }
 function updDogs(dt) {
   for (let i = dogs.length - 1; i >= 0; i--) {
     const d = dogs[i], o = d.owner;
     if (o.removed) { scene.remove(d.g); scene.remove(d.leash); dogs.splice(i, 1); continue; }
+    if (d.dead) { d.deadT = (d.deadT || 0) + dt; if (d.deadT > 60 || o.removed) { scene.remove(d.g); scene.remove(d.leash); dogs.splice(i, 1); } continue; }
+    for (const c of cars) if (speedOf(c) > 5 && Math.abs(c.x - d.x) + Math.abs(c.z - d.z) < 3) { const [lx, lz] = toLocal(c, d.x, d.z); if (Math.abs(lx) < c.T.W / 2 + .2 && Math.abs(lz) < c.T.L / 2 + .2) { hitDog(d.x, d.z, .5, 99); break; } }
+    if (d.dead) continue;
     const free = o.dead || o.downT > 0;
     let tx = o.x + Math.sin(o.yaw + 1.2) * 1.4, tz = o.z + Math.cos(o.yaw + 1.2) * 1.4;
     if (free) { tx = o.x + 2; tz = o.z; }
+    if (d.fleeT > 0) { d.fleeT -= dt; tx = d.x + (d.x - P.x); tz = d.z + (d.z - P.z); }
     if (!P.car && !P.inside && Math.hypot(P.x - d.x, P.z - d.z) < 6) { d.barkT -= dt; if (d.barkT <= 0) { d.barkT = rand(1, 3); sfx('bark', volAt(d.x, d.z)); } }
     const dx = tx - d.x, dz = tz - d.z, dd = Math.hypot(dx, dz), sp = dd > .3 ? Math.min(dd * 2.5, 7) : 0;
     if (sp > 0) { d.x += dx / dd * sp * dt; d.z += dz / dd * sp * dt; d.yaw += angDiff(d.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 8); }
@@ -146,4 +192,4 @@ function updBreath(dt) {
   for (const c of cars) { if (!c.driver || c.dead || !c.g.visible || Math.abs(c.x - cx) + Math.abs(c.z - cz) > 45 || Math.random() > .6) continue; const [x, z] = toWorld(c, c.T.W / 2 - .4, -c.T.L / 2 - .2); smokeP.emit(x, c.y + .35, z, -Math.sin(c.yaw) * .8, .5, -Math.cos(c.yaw) * .8, 0xe8e8e8, .8, 1.3, .3, 2.5); }
 }
 
-function updLife(dt) { updSnowballs(dt); updDogs(dt); updBirds(dt); updBreath(dt); if (splatT > 0) { splatT -= dt; if (splatT <= 0 || splatT < .8) $('#splat').style.opacity = clamp(splatT / .8, 0, 1); } }
+function updLife(dt) { updSnowballs(dt); updFires(dt); updDogs(dt); updBirds(dt); updBreath(dt); if (splatT > 0) { splatT -= dt; if (splatT <= 0 || splatT < .8) $('#splat').style.opacity = clamp(splatT / .8, 0, 1); } }

@@ -201,7 +201,7 @@ function makeCar(type, col) {
     if (type === 'dozer') for (const sd of [-1, 1]) { const tr = new THREE.Mesh(new THREE.BoxGeometry(.6, .9, T.L - .4), plastic); tr.position.set(sd * (T.W / 2 - .2), .45, 0); vis.add(tr); }
   }
   if (!Q.shadow) { const bl = new THREE.Mesh(new THREE.PlaneGeometry(T.W + 1, T.L + 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })); bl.position.y = .04; g.add(bl); }
-  scene.add(g);
+  g.visible = false; scene.add(g); // v10.5: hidden until placeCar puts it in place (new cars flashed for one frame at the map centre)
   const wx = T.W / 2 - .12, wz = T.wb / 2;
   return { type, T, g, vis, body, bodyGeo, orig, bodyMat, panels, u: bodyMat.userData.u, fb, rbm, mirrors, extra, paintSolid, hl: { visible: true }, tl: { visible: true }, lights, col,
     wheelsL: [[-wx, wz], [wx, wz], [-wx, -wz], [wx, -wz]], wheelOff: [0, 0, 0, 0], tyrePop: [0, 0, 0, 0], spin: 0,
@@ -461,7 +461,12 @@ function unflipCar(c) {
   sfx('thud', volAt(c.x, c.z)); smoke(c.x, c.y + .4, c.z, 0xbbbbbb, 3, 1);
 }
 function carVsCar(a, b) {
-  if ((a.tumble && !a.flipped) || (b.tumble && !b.flipped)) { if (Math.hypot(a.x - b.x, a.z - b.z) < (a.T.L + b.T.L) / 3) { const d = Math.hypot(a.x - b.x, a.z - b.z) || 1; const k = .05; a.x += (a.x - b.x) / d * k; a.z += (a.z - b.z) / d * k; b.x -= (a.x - b.x) / d * k; b.z -= (a.z - b.z) / d * k; } return; }
+  if ((a.tumble && !a.flipped) || (b.tumble && !b.flipped)) { // v10.5: a tumbling car still bumps hard (it used to slide through)
+    const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1e-3, R = (Math.min(a.T.L, a.T.W * 1.6) + Math.min(b.T.L, b.T.W * 1.6)) / 2;
+    if (d < R && Math.abs(a.y - b.y) < 2.4) { const nx = dx / d, nz = dz / d, pen = R - d, ma = a.T.mass, mb = b.T.mass, ka = mb / (ma + mb), kb = ma / (ma + mb);
+      a.x -= nx * pen * ka; a.z -= nz * pen * ka; b.x += nx * pen * kb; b.z += nz * pen * kb;
+      const rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz; if (rv < 0) { const j = -1.3 * rv; a.vx -= nx * j * ka; a.vz -= nz * j * ka; b.vx += nx * j * kb; b.vz += nz * j * kb; if (-rv > 6) { sfx('crash', volAt(a.x, a.z) * Math.min(1, -rv / 20)); damageCar(a, -rv * 1.5 * ka); damageCar(b, -rv * 1.5 * kb); } } }
+    return; }
   const dx = b.x - a.x, dz = b.z - a.z; const R = (a.T.L + b.T.L) / 2 + .3; if (dx * dx + dz * dz > R * R) return;
   if (Math.abs(a.y - b.y) > 2) return;
   for (const [A, B] of [[a, b], [b, a]]) {

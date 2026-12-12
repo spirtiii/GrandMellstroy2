@@ -207,9 +207,9 @@ function updEnv(dt, force) {
   if (!pmrem) return; envT -= dt;
   if (!force && envT > 0 && Math.abs(envNight - TOD.night - TOD.rain) < .08) return;
   envT = 6; envNight = TOD.night + TOD.rain;
-  envGround.material.color.setRGB(.62, .65, .7).multiplyScalar(1 - TOD.night * .85);
+  envGround.material.color.setRGB(.62, .65, .7).multiplyScalar(1 - TOD.night * .65);
   const old = envRT; envRT = pmrem.fromScene(envScene, 0, .1, 200, { size: Q.env }); scene.environment = envRT.texture;
-  scene.environmentIntensity = indoorSky ? .18 : 1 - TOD.night * .55; if (old) old.dispose();
+  scene.environmentIntensity = indoorSky ? .18 : 1 - TOD.night * .35; if (old) old.dispose();
 }
 
 /* ---------- post processing ---------- */
@@ -278,9 +278,11 @@ function updSky(dt, px, pz) {
   const ld = sd.y > -.05 ? sd : V3(-sd.x, -sd.y, -sd.z);
   skyU.sunDir.value.copy(sd);
   sun.color.copy(sd.y > -.05 ? _c3 : C(0x8899cc));
-  sun.intensity = (sd.y > -.05 ? sunInt : .55) * (1 - wet * .6);
-  hemi.intensity = hemiInt * (1 - wet * .25) * (Q.pbr && !indoorSky ? .45 : 1);
-  hemi.color.copy(_c2).lerp(C(0xffffff), .4);
+  sun.intensity = (sd.y > -.05 ? sunInt : 1.1) * (1 - wet * .6);
+  // v10.5: nights were pitch black — a brighter moon, a blue city-glow fill and a bit more exposure after dark
+  hemi.intensity = Math.max(hemiInt * (Q.pbr && !indoorSky ? .45 : 1), night * (Q.pbr ? .75 : 1.1)) * (1 - wet * .25);
+  hemi.color.copy(_c2).lerp(C(0xffffff), .4); if (night > 0) hemi.color.lerp(C(0x9fb4e0), night * .7);
+  if (!indoorSky) renderer.toneMappingExposure = 1.05 + night * .5;
   if (!indoorSky) { scene.fog.color.copy(_c2); scene.fog.far = 240 - wet * 90 - night * 40; scene.fog.near = 60 - wet * 30; }
   sun.position.set(px + ld.x * 150, ld.y * 150, pz + ld.z * 150); sun.target.position.set(px, 0, pz);
   sky.position.set(px, 0, pz);

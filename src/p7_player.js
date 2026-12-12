@@ -8,6 +8,12 @@ const WEAPONS = {
   shotgun: { name: 'Дробовик', icon: '🧨', dmg: 20, pellets: 7, range: 22, rate: .85, snd: 'shotgun', price: 4000, ammoPrice: 250, ammoPack: 24 },
   snowball: { name: 'Снежки', icon: '❄️', dmg: 0, range: 30, rate: .55, throw: true },
   rpg: { name: 'РПГ', icon: '🚀', dmg: 200, range: 80, rate: 1.4, snd: 'rpg', price: 9000, ammoPrice: 900, ammoPack: 4, rocket: true },
+  knife: { name: 'Нож', icon: '🔪', dmg: 40, range: 1.9, rate: .4, melee: true, price: 150 },
+  revolver: { name: 'Наган', icon: '🤠', dmg: 72, range: 50, rate: .75, snd: 'revolver', price: 1800, ammoPrice: 150, ammoPack: 24 },
+  ak: { name: 'Калаш', icon: '🪖', dmg: 26, range: 55, rate: .1, snd: 'ak', price: 7000, ammoPrice: 450, ammoPack: 150 },
+  sniper: { name: 'Снайперка', icon: '🎯', dmg: 160, range: 140, rate: 1.5, snd: 'sniper', price: 9500, ammoPrice: 600, ammoPack: 20 },
+  grenade: { name: 'Граната', icon: '💣', dmg: 0, range: 30, rate: 1, throw: true, proj: 'grenade', price: 1500, ammoPrice: 400, ammoPack: 5 },
+  molotov: { name: 'Коктейль Молотова', icon: '🍾', dmg: 0, range: 26, rate: 1, throw: true, proj: 'molotov', price: 1000, ammoPrice: 300, ammoPack: 5 },
 };
 const OUTFITS = [
   { id: 'gucci', name: 'Классика (чёрная)', shirt: 0x1c1c24, pants: 0x1c1c24, stripes: 0xff7043, price: 0 },
@@ -17,9 +23,9 @@ const OUTFITS = [
   { id: 'pink', name: 'Розовый «для Ники»', shirt: 0xf48fb1, pants: 0xf48fb1, stripes: 0xffffff, price: 700 },
   { id: 'camo', name: 'Камуфляж', shirt: 0x556b2f, pants: 0x4b5320, stripes: 0x222222, price: 900 },
 ];
-const DEF_SAVE = { money: 300, hp: 100, armor: 0, weapons: { fist: 1 }, ammo: { pistol: 0, uzi: 0, shotgun: 0, rpg: 0 }, cur: 'fist', story: 0, cars: [], outfit: 'gucci', stash: {}, day: 0, wanted: 0, energy: 0, tod: 10 / 24, subs: 1200, stats: { kills: 0, crashes: 0, donates: 0, taxi: 0 } };
+const DEF_SAVE = { money: 300, hp: 100, armor: 0, weapons: { fist: 1 }, ammo: { pistol: 0, uzi: 0, shotgun: 0, rpg: 0, revolver: 0, ak: 0, sniper: 0, grenade: 0, molotov: 0 }, cur: 'fist', story: 0, cars: [], outfit: 'gucci', stash: {}, day: 0, wanted: 0, energy: 0, tod: 10 / 24, subs: 1200, stats: { kills: 0, crashes: 0, donates: 0, taxi: 0 } };
 let S = JSON.parse(JSON.stringify(DEF_SAVE));
-try { const s = JSON.parse(localStorage.getItem('gm2save') || 'null'); if (s) { S = Object.assign(S, s); S.ammo = Object.assign({ pistol: 0, uzi: 0, shotgun: 0, rpg: 0 }, s.ammo); S.stats = Object.assign(DEF_SAVE.stats, s.stats || {}); } S.wanted = 0; S.cars = [...new Set(S.cars)]; } catch (e) { }
+try { const s = JSON.parse(localStorage.getItem('gm2save') || 'null'); if (s) { S = Object.assign(S, s); S.ammo = Object.assign({ pistol: 0, uzi: 0, shotgun: 0, rpg: 0, revolver: 0, ak: 0, sniper: 0, grenade: 0, molotov: 0 }, s.ammo); S.stats = Object.assign(DEF_SAVE.stats, s.stats || {}); } S.wanted = 0; S.cars = [...new Set(S.cars)]; } catch (e) { }
 TOD.t = S.tod || TOD.t;
 function save() { S.tod = TOD.t; try { localStorage.setItem('gm2save', JSON.stringify(S)); } catch (e) { } }
 
@@ -87,7 +93,7 @@ holdBtn('#bRight', () => input.sr = true, () => input.sr = false);
 holdBtn('#bNitro', () => input.nitro = true, () => input.nitro = false);
 holdBtn('#bHand', () => input.hand = true, () => input.hand = false);
 holdBtn('#bAct', () => input.act = true);
-holdBtn('#bWep', () => cycleWeapon());
+holdBtn('#bWep', () => openWheel());
 holdBtn('#bHorn', () => { sfx('horn'); hornT = .6; });
 holdBtn('#bPause', () => openPause());
 holdBtn('#bJob', () => jobButton());
@@ -102,7 +108,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') { if (typeof bigEl !== 'undefined' && bigEl.style.display === 'flex') closeBigMap(); else if (pzEl.style.display === 'block') closePause(); else openPause(); }
   if (e.code === 'KeyM' || e.code === 'Tab') { e.preventDefault(); if (bigEl.style.display === 'flex') closeBigMap(); else openBigMap(); }
   if (e.code === 'KeyG' && !P.car && !P.inside && !P.dead && P.downT <= 0) { knockPlayer(Math.sin(P.yaw) * 3, 2, Math.cos(P.yaw) * 3); } // ragdoll on demand
-  if (/^Digit[1-7]$/.test(e.code)) { const own = Object.keys(WEAPONS).filter(w => S.weapons[w]); const w = own[+e.code.slice(5) - 1]; if (w) { S.cur = w; sfx('click'); updHud(); } }
+  if (/^Digit[1-9]$/.test(e.code)) { const own = Object.keys(WEAPONS).filter(w => S.weapons[w]); const w = own[+e.code.slice(5) - 1]; if (w) { S.cur = w; sfx('click'); updHud(); } }
 });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('wheel', e => { if (playing && document.pointerLockElement) cycleWeapon(e.deltaY < 0 ? -1 : 1); }, { passive: true });
@@ -135,6 +141,7 @@ function updPlayerFoot(dt) {
   if (sprint && mag > .3) sp = (S.energy > 0 ? 11 : 9) * mag;
   if (P.getupT > 0) { P.getupT -= dt; sp = 0; if (P.getupT <= 0) h.anim.mode = 'idle'; }
   if (P.drunkT > 0) { P.drunkT -= dt; sp *= .8; }
+  if (CS.on && !P.auto) sp = 0; // v10.5: no walking away from a cutscene (the camera stayed behind)
   if (P.auto) { // v10: scripted walk (doors, GTA-SA style): controls are ignored meanwhile
     const A2 = P.auto, dx = A2.x - P.x, dz = A2.z - P.z, dd = Math.hypot(dx, dz); A2.t -= dt; input.fire = false; P.jumpBuf = 0; input.jump = false;
     sp = dd > .12 ? Math.min(A2.sp, dd / Math.max(dt, .001)) : 0;

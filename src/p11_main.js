@@ -86,6 +86,7 @@ function findAction() {
   for (const d of doors) if (d.kind !== 'none' && nearXZ(d.x, d.z, 2.2)) return { label: d.kind === 'mansion' ? 'ДОМОЙ' : 'ВОЙТИ', icon: (DOOR_ICON[d.kind === 'shop' ? d.shop : d.kind] || DOOR_ICON.house)[0], fn: () => enterInterior(d) };
   for (const fc of cars) if (fc.flipped && !fc.dead && !fc.burnT && nearXZ(fc.x, fc.z, 3.5)) return { label: 'ПЕРЕВЕРНУТЬ', icon: '🔄', fn: () => unflipCar(fc) };
   const fn = nearFan(); if (fn) return { label: 'СЕЛФИ', icon: '🤳', fn: doSelfie };
+  const bg = nearBeggar(); if (bg) return { label: 'ПОДАТЬ 100₽', icon: '🙏', fn: () => giveBeggar(bg) };
   const kk = nearKiosk(); if (kk) return { label: 'КУПИТЬ', icon: '🛒', fn: () => useKiosk(kk) };
   const bk = nearBusker(); if (bk) return { label: 'ДОНАТ 50₽', icon: '🎸', fn: donateBusker };
   const c = nearestCar(); if (c && !c.tumble) return { label: c.driver ? 'УГНАТЬ' : 'СЕСТЬ', icon: '🚗', fn: () => enterCar(c), car: c };
@@ -153,6 +154,7 @@ function updCamera(dt) {
   if (P.drunkT > 0) { const k = Math.min(1, P.drunkT / 10); camera.rotateZ(Math.sin(GT.t * 1.1) * .09 * k); camera.position.y += Math.sin(GT.t * .8) * .25 * k; if (P.car) P.car.steer += Math.sin(GT.t * 1.3) * .25 * k; P.drunkT -= P.car ? dt : 0; }
   const baseFov = camera.aspect > 1.8 ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(31)) * 1.78 / camera.aspect)) : 62; // wide phones: same horizontal view, no fish-eye
   const fov = baseFov + (inCar ? clamp(sp - 15, 0, 40) * .25 + (P.boost ? 8 : 0) : 0); if (Math.abs(camera.fov - fov) > .1) { camera.fov = lerp(camera.fov, fov, dt * 3); camera.updateProjectionMatrix(); }
+  if (!inCar && P.aimT > 0 && S.cur === 'sniper') camera.fov = lerp(camera.fov, 26, Math.min(1, dt * 8)), camera.updateProjectionMatrix(); // scope zoom
 }
 
 /* =================== DEATH =================== */
@@ -190,6 +192,8 @@ function updWeather(dt) {
 /* =================== MAIN LOOP =================== */
 let playing = false, last = performance.now(), saveT = 0, fpsAcc = 0, fpsN = 0, FPS = 60;
 function step(dt) {
+  // v10.5 watchdog: if a cutscene got stuck (an actor was shot mid-scene) and you keep pushing the stick, give the camera back
+  if (CS.on) { CS.wdT = (CS.wdT || 0) + dt; CS.push = Math.abs(input.mx) + Math.abs(input.mz) > .4 ? (CS.push || 0) + dt : 0; if (CS.push > 2.5 || CS.wdT > 90) { CS.push = 0; csEnd(true); toast('🎬 Сцена пропущена', '', 1200); } } else { CS.wdT = 0; CS.push = 0; }
   if (paused || !playing) return;
   GT.t += dt;
   const hideMk = CS.on; updDoorIcons(dt, hideMk); if (P.inside) for (const sp of P.inside.spots) if (sp.mk) sp.mk.visible = !hideMk; objMarker.userData.hide = hideMk; if (hideMk) objMarker.visible = false;
@@ -203,7 +207,7 @@ function step(dt) {
   wheelI = 0; updCars(dt);
   if (P.car) { P.x = P.car.x; P.z = P.car.z; P.y = P.car.y; }
   updProps(dt); updRockets(dt);
-  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updPart1(dt); updFun(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
+  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updPart1(dt); updFun(dt); updAction105(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
   if (P.inside) for (const n of P.inside.npcs) { n.anim.mode = 'idle'; animate(n, dt); }
   if (gunfireT > 0) gunfireT -= dt;
   if (hurtFlash > 0) { hurtFlash -= dt; if (hurtFlash <= 0) $('#flash').style.opacity = 0; }

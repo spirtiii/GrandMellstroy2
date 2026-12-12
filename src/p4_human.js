@@ -145,6 +145,15 @@ function makeHuman(o = {}) {
   wp('rpg', 0, 'gR4', 'spine', [.13, 1.05, .13], [.02, .35, -.22], OL, [0, 0, -.6]); wp('rpg', 0, 'gR5', 'spine', [.19, .28, .19], [-.25, .72, -.22], OL, [0, 0, -.6]);
   wp('bat', 1, 'gB1', 'elR', [.06, .78, .06], [0, -.68, 0], 0xa1887f); wp('bat', 1, 'gB2', 'elR', [.085, .3, .085], [0, -.95, 0], 0x8d6e63);
   wp('bat', 0, 'gB3', 'spine', [.07, .85, .07], [0, .3, -.19], 0x8d6e63, [0, 0, -.85]);
+  wp('knife', 1, 'gK1', 'elR', [.025, .2, .05], [0, -.5, .05], 0xcfd8dc); wp('knife', 1, 'gK2', 'elR', [.035, .1, .045], [0, -.38, .03], 0x3e2723);
+  wp('revolver', 1, 'gV1', 'elR', [.05, .28, .07], [0, -.46, .05], 0x5f6368); wp('revolver', 1, 'gV2', 'elR', [.08, .08, .08], [0, -.36, .03], 0x3c4043); wp('revolver', 1, 'gV3', 'elR', [.045, .08, .13], [0, -.32, -.04], 0x6d4c41);
+  wp('revolver', 0, 'gV4', 'hips', [.06, .22, .1], [.25, -.1, .03], 0x3e2723);
+  wp('ak', 1, 'gA1', 'elR', [.06, .95, .08], [0, -.6, .06], GM); wp('ak', 1, 'gA2', 'elR', [.07, .28, .13], [0, -.22, 0], WD); wp('ak', 1, 'gA3', 'elR', [.05, .1, .16], [0, -.55, .14], 0x111111, [.35, 0, 0]); wp('ak', 1, 'gA4', 'elR', [.065, .22, .07], [0, -.82, .03], WD);
+  wp('ak', 0, 'gA5', 'spine', [.06, .95, .08], [0, .32, -.2], GM, [0, 0, .7]); wp('ak', 0, 'gA6', 'spine', [.07, .28, .12], [-.22, .12, -.2], WD, [0, 0, .7]);
+  wp('sniper', 1, 'gN1', 'elR', [.05, 1.25, .07], [0, -.75, .05], 0x263238); wp('sniper', 1, 'gN2', 'elR', [.07, .32, .13], [0, -.24, 0], 0x4e342e); wp('sniper', 1, 'gN3', 'elR', [.06, .3, .06], [0, -.5, .14], 0x111111);
+  wp('sniper', 0, 'gN4', 'spine', [.05, 1.2, .07], [0, .35, -.2], 0x263238, [0, 0, -.7]);
+  wp('grenade', 1, 'gG1', 'elR', [.09, .11, .09], [0, -.44, .05], 0x4e5a3a);
+  wp('molotov', 1, 'gM1', 'elR', [.08, .2, .08], [0, -.48, .05], 0x2e7d32); wp('molotov', 1, 'gM2', 'elR', [.04, .08, .04], [0, -.62, .05], 0xfff3e0);
   part('phone', 'elR', [.06, .14, .02], [.02, -.38, .06], 0x111111, 'handR');
   const h = { seed: Math.random() * 100, fem, build, root, B, parts, col, anim: { mode: 'idle', speed: 0, ph: Math.random() * 6, t: 0, aim: 0, punch: 0, weapon: null, flinch: 0 }, rd: null, visible: true, wpn: null, wDrawn: false, phoneOn: false, scale: o.scale || 1, carMat: null };
   root.scale.setScalar(h.scale);
@@ -153,8 +162,8 @@ function makeHuman(o = {}) {
 function removeHuman(h) { const i = humans.indexOf(h); if (i >= 0) humans.splice(i, 1); }
 
 /* ---------- procedural animation ---------- */
-const WDRAW = { pistol: .2, uzi: .24, shotgun: .4, rpg: .55, bat: .24 };
-const RECOIL_DECAY = { pistol: 7, uzi: 16, shotgun: 3.2, rpg: 2.4 };
+const WDRAW = { pistol: .2, uzi: .24, shotgun: .4, rpg: .55, bat: .24, knife: .15, revolver: .22, ak: .35, sniper: .5 };
+const RECOIL_DECAY = { pistol: 7, uzi: 16, shotgun: 3.2, rpg: 2.4, revolver: 4.5, ak: 12, sniper: 2.2 };
 // pose = { bone: [x, y, z] } ; values blended onto the walk animation
 const RP_BACK = { shR: [-2.85, 0, -.35], elR: [-1.25, 0, 0], spine: [0, .2, 0], head: [0, -.15, 0] };
 const RP_HIP = { shR: [.2, 0, -.2], elR: [-.35, 0, 0], spine: [0, .1, 0] };
@@ -162,6 +171,7 @@ const RP_HIP = { shR: [.2, 0, -.2], elR: [-.35, 0, 0], spine: [0, .1, 0] };
 const BEHIND = { // found by a search over joint angles: hand at the lower back, elbow out behind
   pistol: { shR: [.8, -1.2, 0], elR: [-1.2, 0, 0] }, uzi: { shR: [.8, -1.2, 0], elR: [-1.2, 0, 0] },
   shotgun: { shR: [.8, -.8, -.2], elR: [-1, 0, 0] }, bat: { shR: [.8, -.8, -.2], elR: [-1, 0, 0] },
+  knife: { shR: [.8, -1.2, 0], elR: [-1.2, 0, 0] }, revolver: { shR: [.8, -1.2, 0], elR: [-1.2, 0, 0] }, ak: { shR: [.8, -.8, -.2], elR: [-1, 0, 0] }, sniper: { shR: [.8, -.8, -.2], elR: [-1, 0, 0] }, grenade: { shR: [.8, -1.2, 0], elR: [-1.2, 0, 0] }, molotov: { shR: [.8, -1.2, 0], elR: [-1.2, 0, 0] },
 };
 const CARRY = {
   pistol: { shR: [-.35, 0, -.1], elR: [-.55, 0, 0] },
@@ -169,11 +179,15 @@ const CARRY = {
   shotgun: { shR: [-.55, 0, -.2], elR: [-.65, 0, 0], shL: [-.75, 0, .55], elL: [-.95, 0, 0], spine: [0, -.15, 0] },
   rpg: { shR: [-1.15, 0, -.25], elR: [-1.7, 0, 0], shL: [-.9, 0, .35], elL: [-.9, 0, 0] },
   bat: { shR: [-.9, 0, -.45], elR: [-2.3, 0, 0] },
+  knife: { shR: [-.4, 0, -.15], elR: [-1.1, 0, 0] }, revolver: { shR: [-.35, 0, -.1], elR: [-.55, 0, 0] },
+  ak: { shR: [-.55, 0, -.2], elR: [-.65, 0, 0], shL: [-.75, 0, .55], elL: [-.95, 0, 0], spine: [0, -.15, 0] }, sniper: { shR: [-.55, 0, -.2], elR: [-.65, 0, 0], shL: [-.75, 0, .55], elL: [-.95, 0, 0] },
 };
 function aimPose(w, p) {
   if (w === 'pistol') return { shR: [-Math.PI / 2 - p, -.25, 0], elR: [0, 0, 0], shL: [-1.2 - p, 0, .55], elL: [-.55, 0, 0], spine: [0, -.15, 0] };
   if (w === 'uzi') return { shR: [-Math.PI / 2 - p, -1.25, -.1], elR: [0, 0, 0], shL: [.1, 0, .45], elL: [-1.6, 0, 0], spine: [0, -.1, 0] };
   if (w === 'shotgun') return { shR: [-Math.PI / 2 - p + .15, 0, -.2], elR: [-.25, 0, 0], shL: [-1.4 - p, 0, .62], elL: [-.35, 0, 0], spine: [0, -.35, 0], head: [0, .3, 0] };
+  if (w === 'revolver') return aimPose('pistol', p);
+  if (w === 'ak' || w === 'sniper') return aimPose('shotgun', p);
   if (w === 'rpg') return { shR: [-1.2, 0, -.25], elR: [-1.65, 0, 0], shL: [-1.35 - p, 0, .45], elL: [-.55, 0, 0], spine: [-p * .8, -.3, 0], head: [0, .25, 0] };
   return CARRY[w] || {};
 }
@@ -232,12 +246,24 @@ function animate(h, dt) {
   else if (mode === 'kneel') { B.hips.position.y = .55; B.thL.rotation.x = -1.6; B.knL.rotation.x = 1.6; B.thR.rotation.x = 0; B.knR.rotation.x = 1.6; B.spine.rotation.x = .1; }
   else if (mode === 'sitb') { B.hips.position.y = .55; B.thL.rotation.x = B.thR.rotation.x = -1.5; B.knL.rotation.x = B.knR.rotation.x = 1.5; B.shL.rotation.x = B.shR.rotation.x = -.3; B.elL.rotation.x = B.elR.rotation.x = -.9; }
   else if (mode === 'lie') { B.hips.position.y = .2; B.hips.rotation.x = -1.5; }
+  else if (mode === 'crawl') { // v10.5: wounded, dragging himself along the ground
+    const k = Math.sin(a.t * 3.2); B.hips.position.y = .24; B.hips.rotation.x = -1.42; B.head.rotation.x = -.9;
+    B.shL.rotation.x = -2.6 + k * .5; B.shR.rotation.x = -2.6 - k * .5; B.elL.rotation.x = -.5 - Math.max(0, k) * .6; B.elR.rotation.x = -.5 - Math.max(0, -k) * .6;
+    B.thL.rotation.x = .15 + k * .12; B.thR.rotation.x = .15 - k * .12; B.knL.rotation.x = .3; B.knR.rotation.x = .2; B.spine.rotation.z = k * .08; }
   else if (mode === 'shovel') { const k = (Math.sin(et * 5.5) + 1) / 2; B.spine.rotation.x = .3 + k * .35; B.spine.rotation.y = -.3 + k * .5; B.shR.rotation.x = -.6 - k * .9; B.shL.rotation.x = -.9 - k * .6; B.shL.rotation.z = .5; B.elL.rotation.x = B.elR.rotation.x = -.4; B.thL.rotation.x = -.3; B.knL.rotation.x = .5; B.hips.position.y = .9; }
   else if (mode === 'smoke') { const k = Math.max(0, Math.sin(et * .9)) ** 3; B.shR.rotation.x = -.4 - k * .9; B.shR.rotation.z = .25; B.elR.rotation.x = -1.4 - k * 1.1; B.shL.rotation.x = -.2; B.elL.rotation.x = -.6; B.head.rotation.x = -k * .15; }
   else if (mode === 'busk') { B.shL.rotation.x = -.9; B.shL.rotation.z = -.35; B.elL.rotation.x = -1.2; B.elL.rotation.y = .4; B.shR.rotation.x = -.6; B.elR.rotation.x = -1.1 + Math.sin(et * 11) * .25; B.head.rotation.z = Math.sin(et * 2) * .12; B.hips.position.y += Math.abs(Math.sin(et * 4)) * .015; }
   else if (mode === 'film') { B.shR.rotation.x = B.shL.rotation.x = -1.35; B.elR.rotation.x = B.elL.rotation.x = -.6; B.shR.rotation.z = -.25; B.shL.rotation.z = .25; }
   else if (mode === 'cuffed') { B.shL.rotation.x = B.shR.rotation.x = .5; B.shL.rotation.z = .35; B.shR.rotation.z = -.35; B.elL.rotation.x = B.elR.rotation.x = -.4; B.head.rotation.x = .3; }
   else if (mode === 'throw') { const k = clamp(a.throwT / .45, 0, 1); B.shR.rotation.x = lerp(-1.8, -2.9, k); B.elR.rotation.x = lerp(-.1, -1.4, k); B.spine.rotation.y = lerp(.4, -.4, k); }
+  // v10.5: hand pressed to the wound (torso / leg / arm / head), bent over in pain
+  if (h.wound && mode !== 'crawl' && mode !== 'lie' && mode !== 'sit' && !(a.aim > 0)) {
+    const z = h.wound;
+    if (z === 'torso') applyPose(B, { shL: [-.75, 0, .95], elL: [-1.7, 0, 0], spine: [.25, 0, 0] }, 1);
+    else if (z === 'leg') applyPose(B, { shL: [-.35, 0, .35], elL: [-.3, 0, 0], spine: [.45, 0, 0], head: [.2, 0, 0] }, 1);
+    else if (z === 'arm') applyPose(B, { shL: [-1.1, 0, 1.15], elL: [-1.25, 0, 0], shR: [.1, 0, .15], elR: [-.1, 0, 0] }, 1);
+    else if (z === 'head') applyPose(B, { shL: [-2.7, 0, .35], elL: [-2.1, 0, 0], head: [.25, .2, 0] }, 1);
+  }
   // ---- weapons: holstered on the back/hip, drawn when aiming, put away a few seconds after ----
   const w = a.weapon, armed = w && w !== 'fist' && w !== 'snowball';
   if (armed) {

@@ -27,7 +27,7 @@ function initCritters() {
   for (let i = 0; i < 2; i++) makeGoose(pk.x + rand(-20, 20), pk.z + rand(-20, 20));
   for (let i = 0; i < 6; i++) makeHare(pk.x + rand(-28, 28), pk.z + rand(-28, 28));
 }
-function hitCritter(x, z, r, dmg) { for (const c of critters) if (!c.dead && Math.hypot(c.x - x, c.z - z) < r) { c.hp -= dmg; if (c.k === 'goose' && c.hp > 0) { c.st = 'attack'; c.t = 12; } if (c.hp <= 0) { c.dead = true; c.g.rotation.z = Math.PI / 2; c.g.position.y = .1; hype(1, 'fun'); } } }
+function hitCritter(x, z, r, dmg) { if (typeof hitDog === 'function') hitDog(x, z, r, dmg); for (const c of critters) if (!c.dead && Math.hypot(c.x - x, c.z - z) < r) { c.hp -= dmg; if (c.k === 'goose' && c.hp > 0) { c.st = 'attack'; c.t = 12; } if (c.hp <= 0) { c.dead = true; c.g.rotation.z = Math.PI / 2; c.g.position.y = .1; hype(1, 'fun'); } } }
 function updCritters(dt) {
   for (const c of critters) {
     if (c.dead) continue;

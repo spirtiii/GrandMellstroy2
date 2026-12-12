@@ -20,7 +20,7 @@
 <link rel="icon" href="icon-192.png">
 <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
 <link rel="modulepreload" href="three.module.min.js">
-<link rel="modulepreload" href="game.js?v=8">
+<link rel="modulepreload" href="game.js?v=9">
 <style>
 @font-face{font-family:Rubik;font-weight:700;src:url(rubik-cyrillic-700-normal.woff2) format('woff2');unicode-range:U+0400-04FF;font-display:swap}
 @font-face{font-family:Rubik;font-weight:700;src:url(rubik-latin-700-normal.woff2) format('woff2');font-display:swap}
@@ -173,6 +173,40 @@ body.pc.playing #keys{display:block}body.pc.cine #keys,body.pc.title #keys{displ
 #keys .car{display:none}body.car #keys .car{display:inline}body.car #keys .foot{display:none}
 #lockHint{display:none;position:fixed;left:50%;top:58%;transform:translate(-50%,-50%);z-index:7;color:#fff;font:700 15px system-ui;background:rgba(10,14,24,.6);padding:10px 16px;border-radius:14px;pointer-events:none}
 body.pc.playing.unlocked #lockHint{display:block}body.pc.cine #lockHint{display:none!important}
+
+/* ---- v9 title screen ---- */
+#title{flex-direction:row!important;justify-content:flex-start!important;align-items:stretch!important;text-align:left!important;padding:0!important;background:linear-gradient(90deg,rgba(6,9,22,.92) 0%,rgba(6,9,22,.75) 34%,rgba(6,9,22,0) 62%),linear-gradient(0deg,rgba(6,9,22,.6),rgba(6,9,22,0) 30%)!important}
+#title .tpanel{display:flex;flex-direction:column;justify-content:center;gap:6px;padding:calc(14px + env(safe-area-inset-top)) 24px 14px calc(26px + env(safe-area-inset-left));width:min(440px,52vw)}
+#title .logo{text-align:left}#title h1{font-size:clamp(26px,5.2vw,58px)!important;line-height:.92}#title h2{font-size:clamp(44px,10vw,104px)!important;line-height:.85;margin-top:-4px!important}
+#title .badge{align-self:flex-start}
+#title .tbtns{display:flex;flex-direction:column;gap:8px;margin-top:6px;width:100%}
+#title #play{width:100%;margin:0;font-size:22px;padding:14px 0;border-radius:16px;letter-spacing:1px}
+#title .trow{display:flex;gap:8px}
+#title .tb{flex:1;padding:11px 10px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:#fff;font:700 14px Rubik,system-ui;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer;transition:transform .12s,background .12s}
+#title .tb:active{transform:scale(.96);background:rgba(255,255,255,.18)}
+#title .tb.ghost{background:none;border-color:rgba(255,255,255,.1);color:#fff9;font-size:12px;padding:7px}
+#tSave{color:#bfe9ffcc;font:600 12px Rubik,system-ui;min-height:14px}
+#title #prog{width:100%;margin:4px 0 0}#title #load{text-align:left;margin:2px 0 0}
+#title .ttip{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));max-width:min(330px,40vw);color:#fff;font:600 12px/1.35 Rubik,system-ui;background:rgba(10,14,28,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:9px 12px;display:flex;flex-direction:column;gap:2px}
+#title .ttip b{color:#ffd54a;font-size:11px;letter-spacing:1.5px;text-transform:uppercase}
+#title p{display:none}
+/* ---- v9 pause screen ---- */
+#pz{display:none;position:fixed;inset:0;z-index:9;background:radial-gradient(ellipse at 30% 30%,rgba(30,40,80,.55),rgba(6,8,18,.88));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);pointer-events:auto;touch-action:pan-y;overflow:auto;padding:calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 14px calc(16px + env(safe-area-inset-left))}
+#pz .pw{max-width:760px;margin:0 auto;display:grid;grid-template-columns:1.05fr 1.6fr;gap:14px;align-items:start}
+#pz .ph h3{margin:0;font:900 30px Russo,Rubik;background:linear-gradient(#fff,#bfe9ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+#pz .stat{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+#pz .st{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:9px 10px;color:#fff}
+#pz .st i{display:block;font-style:normal;font-size:11px;color:#fff9;font-weight:600}#pz .st b{font:800 16px Rubik}
+#pz .mis{margin-top:8px;background:linear-gradient(90deg,rgba(255,213,74,.16),rgba(255,213,74,.04));border:1px solid rgba(255,213,74,.3);border-radius:14px;padding:9px 11px;color:#fff;font:600 13px Rubik}
+#pz .mis i{display:block;font-style:normal;color:#ffd54a;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+#pz .bar{height:5px;border-radius:3px;background:#fff2;margin-top:6px;overflow:hidden}#pz .bar u{display:block;height:100%;background:linear-gradient(90deg,#ffd54a,#ff8a00)}
+#pz .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#pz .t{position:relative;min-height:70px;border-radius:16px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.07);color:#fff;font:700 13px Rubik,system-ui;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:9px 10px;text-align:left;cursor:pointer;transition:transform .12s,background .12s}
+#pz .t:active{transform:scale(.95);background:rgba(255,255,255,.16)}
+#pz .t em{font-style:normal;font-size:22px;line-height:1}#pz .t small{font-weight:600;font-size:11px;color:#7CFC6A}
+#pz .t.go{grid-column:1/-1;min-height:56px;flex-direction:row;align-items:center;justify-content:center;gap:10px;font-size:20px;background:linear-gradient(180deg,#ffe082,#ffb300);color:#3a2500;border:0;box-shadow:0 6px 18px rgba(255,179,0,.35)}
+#pz .t.go em{font-size:20px}
+@media (max-width:640px){#pz .pw{grid-template-columns:1fr}#pz .tiles{grid-template-columns:repeat(3,1fr)}}
 </style>
 </head>
 <body class="title">
@@ -217,17 +251,24 @@ body.pc.playing.unlocked #lockHint{display:block}body.pc.cine #lockHint{display:
 <div id="menu"></div>
 <div id="call" class="glass"><img src="hero.jpg" alt="" style="display:none"><div class="av">М</div><div><div class="who">📞</div><div class="txt"></div><button>Ответить</button></div></div>
 <div class="scr" id="title">
-  <div class="logo"><h1>GRAND OF MELSTROY</h1><h2>2</h2></div>
-  <div class="badge">❄ ЗИМНЕЕ ОБНОВЛЕНИЕ ❄</div>
-  <p>Новый год в Кривозаводске. Снег, сугробы, ёлка, салюты — и Продюсер Саня, который хочет снести бабушкин дом.</p>
-  <button class="big" id="play" disabled>ЗАГРУЗКА…</button>
-  <button class="big gray" id="reset" style="display:none">Начать заново</button>
-  <div id="prog"><i></i></div>
-  <div id="load">Загружаем город…</div>
+  <div class="tpanel">
+    <div class="logo"><h1>GRAND OF<br>MELSTROY</h1><h2>2</h2></div>
+    <div class="badge">❄ ЗИМНЕЕ ОБНОВЛЕНИЕ · v9 ❄</div>
+    <div class="tbtns">
+      <button class="big" id="play" disabled>ЗАГРУЗКА…</button>
+      <div class="trow"><button class="tb" id="tAch">🏆 Достижения</button><button class="tb" id="tSet">⚙ Настройки</button></div>
+      <button class="tb ghost" id="reset" style="display:none">↺ Начать заново</button>
+    </div>
+    <div id="tSave"></div>
+    <div id="prog"><i></i></div>
+    <div id="load">Загружаем город…</div>
+  </div>
+  <div class="ttip"><b>Совет</b><span id="tTip">Тапни по мини-карте — откроется GPS с меткой</span></div>
 </div>
+<div id="pz"></div>
 <div class="scr" id="dead"><h1>ПОТРАЧЕНО</h1><p id="deadTxt"></p></div>
 <div class="scr" id="credits"><div class="roll"><h1>GRAND OF MELSTROY 2</h1>Зимнее обновление<br><br><b>Мелстрой</b> — ты<br><b>Бабушка Зина</b> — лучшая бабушка Кривозаводска<br><b>Ашот</b> — шаурма с душой<br><b>Дед Мороз Валера</b> — самый настоящий<br><b>Маша и дети «Солнышка»</b> — снайперы снежками<br><b>Капитан Петров</b> — не наглей<br><b>Продюсер Саня</b> — это был контент<br><br>Спасибо, что играешь!<br>Чат, донаты, Кривозаводск — с Новым годом! 🎆<br><br><br>Нажми, чтобы продолжить</div></div>
-<script type="module" src="game.js?v=8"></script>
+<script type="module" src="game.js?v=9"></script>
 <script>if('serviceWorker' in navigator && location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>

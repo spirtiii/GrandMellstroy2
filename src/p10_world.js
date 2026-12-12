@@ -233,7 +233,7 @@ function openShop(kind) {
       ['Уйти', '', () => { }]]);
   } else if (kind === 'store' || kind === 'pharm' || kind === 'cafe' || kind === 'bar') {
     const H = (price, hp, msg) => buy(price, () => { S.hp = Math.min(100, S.hp + hp); toast(msg + ` +${hp} HP`, 'good', 1300); updHud(); openShop(kind); });
-    const D = (price, t, msg) => buy(price, () => { P.drunkT = (P.drunkT || 0) + t; S.hp = Math.min(100, S.hp + 10); hype(t / 6, 'fan'); toast(msg, 'good', 1800); });
+    const D = (price, t, msg) => buy(price, () => { P.drunkT = (P.drunkT || 0) + t; if (P.drunkT > 20) ach('drunk'); S.hp = Math.min(100, S.hp + 10); hype(t / 6, 'fan'); toast(msg, 'good', 1800); });
     const menus = {
       store: ['Продукты 24', 'Продавщица: «Пакет нужен?»', [['🍞 Батон', '30 ₽', H(30, 15, 'Хрустящий.')], ['🍊 Мандарины', '60 ₽', H(60, 25, 'Пахнет Новым годом.')], ['🥟 Пельмени', '150 ₽', H(150, 50, 'Как у бабушки.')], ['⚡ «Мелстрой Энерджи»', '80 ₽', buy(80, () => { S.energy = 60; toast('Бежишь быстрее 60 секунд', 'good', 1500); })], ['🍾 Шампанское', '300 ₽', D(300, 40, '🍾 Шампанское! Голова кружится')]]],
       pharm: ['Аптека', 'Фармацевт: «Рецепт есть?»', [['🩹 Бинт', '80 ₽', H(80, 25, 'Перевязался.')], ['🧰 Аптечка', '250 ₽', H(250, 60, 'Подлечился.')], ['💊 Витамины', '120 ₽', buy(120, () => { S.energy = 40; toast('Витамины! Бодрость 40 секунд', 'good', 1500); })], ['🦺 Бронежилет «Аптечный»', '1 800 ₽', buy(1800, () => { S.armor = 100; updHud(); toast('Броня 100', 'good'); })]]],
@@ -266,20 +266,40 @@ function updMusic(dt) {
   if (tgt > .01 && music.paused && !document.hidden) music.play().catch(() => { });
   if (musVol < .005 && tgt === 0 && !music.paused) music.pause();
 }
-function openPause() {
-  if (!playing) return; paused = true;
+function settingsItems(back) {
   const qn = { low: 'низкая', med: 'средняя', high: 'высокая' };
-  showMenu('Пауза', `Grand of Melstroy 2 · v8.0 🏁 · подписчиков: ${fmt(S.subs)}`, [
-    ['▶ Продолжить', '', () => { paused = false; }],
-    ['🎵 Музыка: ' + (SET.music === 0 ? 'выкл' : SET.music === 1 ? 'только в машине' : 'везде'), '', () => { SET.music = ((SET.music ?? 2) + 1) % 3; saveSet(); openPause(); return 'keep'; }],
-    ['🎨 Графика: ' + qn[QUAL], 'перезапуск', () => { const n = { low: 'med', med: 'high', high: 'low' }[QUAL]; localStorage.setItem('gm2qual', n); save(); location.reload(); }],
-    ['💾 Сохранить', '', () => { save(); toast('Сохранено', 'good'); paused = false; }],
-    ['🚗 Управление машиной: ' + (SET.carCtrl === 'buttons' ? 'кнопки' : 'джойстик'), '', () => { SET.carCtrl = SET.carCtrl === 'buttons' ? 'joy' : 'buttons'; saveSet(); openPause(); return 'keep'; }],
-    ['🎯 Чувствительность камеры: ' + SET.sens.toFixed(1), '', () => { SET.sens = SET.sens >= 2 ? .5 : +(SET.sens + .25).toFixed(2); saveSet(); openPause(); return 'keep'; }],
-    ['🔊 Громкость: ' + Math.round(SET.vol * 100) + '%', '', () => { SET.vol = SET.vol >= 1 ? 0 : +(SET.vol + .2).toFixed(1); saveSet(); openPause(); return 'keep'; }],
-    ['🎮 Подсказка по управлению', '', () => { toast('Пешком: слева джойстик, справа свайп камерой. В машине: стрелки — руль, ГАЗ, ТОРМОЗ (задний ход), НИТРО и РУЧНИК для заноса. Из машины можно стрелять.', '', 7000); paused = false; }],
-  ]);
+  return [
+    ['music', '🎵', 'Музыка', SET.music === 0 ? 'выкл' : SET.music === 1 ? 'в машине' : 'везде', () => { SET.music = ((SET.music ?? 2) + 1) % 3; saveSet(); }],
+    ['gfx', '🎨', 'Графика', qn[QUAL] + ' · перезапуск', () => { const n = { low: 'med', med: 'high', high: 'low' }[QUAL]; localStorage.setItem('gm2qual', n); if (playing) save(); location.reload(); }],
+    ['car', '🚗', 'Руль', SET.carCtrl === 'buttons' ? 'кнопки' : 'джойстик', () => { SET.carCtrl = SET.carCtrl === 'buttons' ? 'joy' : 'buttons'; saveSet(); }],
+    ['sens', '🎯', 'Камера', 'чувств. ' + SET.sens.toFixed(2), () => { SET.sens = SET.sens >= 2 ? .5 : +(SET.sens + .25).toFixed(2); saveSet(); }],
+    ['vol', '🔊', 'Звук', Math.round(SET.vol * 100) + '%', () => { SET.vol = SET.vol >= 1 ? 0 : +(SET.vol + .2).toFixed(1); saveSet(); }],
+  ];
 }
+const pzEl = $('#pz');
+function openPause() {
+  if (!playing) return; paused = true; if (document.pointerLockElement) document.exitPointerLock();
+  const m = MISSIONS[Math.min(S.story, MISSIONS.length - 1)], done = S.story >= MISSIONS.length;
+  const tiles = [
+    ['go', '▶', 'ПРОДОЛЖИТЬ', '', () => { closePause(); }],
+    ['map', '🗺', 'Карта', 'GPS и метка', () => { closePause(); openBigMap(); }],
+    ['ach', '🏆', 'Достижения', `${Object.keys(ACHS).length}/${Object.keys(ACH).length}`, () => { pzEl.style.display = 'none'; showAchievements(() => openPause()); }],
+    ['job', '💼', 'Подработка', job2.on || mini.on ? 'идёт' : 'курьер, дворник…', () => { closePause(); jobButton(); }],
+    ...settingsItems(),
+    ['save', '💾', 'Сохранить', '', () => { save(); toast('Сохранено', 'good'); closePause(); }],
+    ['help', '🎮', 'Управление', isMobile ? 'сенсор' : 'клавиатура', () => { toast(isMobile ? 'Пешком: слева джойстик, справа свайп камерой. В машине: стрелки — руль, ГАЗ, ТОРМОЗ, НИТРО, РУЧНИК. Тап по мини-карте — GPS.' : 'WASD — идти, Shift — бег, Пробел — прыжок, E — действие, ЛКМ/ПКМ — огонь/прицел, колесо — оружие, M — карта, G — упасть. В машине Пробел — ручник, Shift — нитро.', '', 6000); }],
+  ];
+  pzEl.innerHTML = `<div class="pw"><div class="ph"><h3>ПАУЗА</h3>
+    <div class="mis"><i>${done ? 'Сюжет пройден' : `Миссия ${S.story + 1} из ${MISSIONS.length}`}</i>${done ? 'С Новым годом, Кривозаводск! 🎆' : m.t}<div class="bar"><u style="width:${Math.round(S.story / MISSIONS.length * 100)}%"></u></div></div>
+    <div class="stat"><div class="st"><i>Деньги</i><b>₽ ${fmt(S.money)}</b></div><div class="st"><i>Подписчики</i><b>👥 ${fmt(S.subs)}</b></div><div class="st"><i>Здоровье</i><b>❤ ${Math.round(S.hp)}</b></div><div class="st"><i>Розыск</i><b>${'★'.repeat(S.wanted) || '—'}</b></div></div>
+    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v9.0</div></div>
+    <div class="tiles">${tiles.map(([k, ic, name, sub], i) => `<button class="t ${k === 'go' ? 'go' : ''}" data-i="${i}"><em>${ic}</em><span>${name}${sub && k !== 'go' ? `<br><small>${sub}</small>` : ''}</span></button>`).join('')}</div></div>`;
+  pzEl.style.display = 'block';
+  pzEl.querySelectorAll('.t').forEach(b => b.addEventListener('pointerup', e => { e.stopPropagation(); sfx('click'); const t = tiles[+b.dataset.i]; t[4](); if (pzEl.style.display === 'block' && !['go', 'map', 'ach', 'job', 'save'].includes(t[0])) openPause(); }));
+}
+function closePause() { pzEl.style.display = 'none'; paused = false; }
+// title screen: settings + achievements before playing
+function titleSettings() { showMenu('⚙ Настройки', '', [...settingsItems().map(([k, ic, name, sub, fn]) => [`${ic} ${name}`, sub, () => { fn(); titleSettings(); return 'keep'; }]), ['Готово', '', () => { }]]); }
 
 /* =================== STREAM CHAT / HYPE / DONATIONS =================== */
 const chatEl = $('#chat'), liveEl = $('#live');
@@ -324,7 +344,8 @@ function stuntLand(t) { if (t < .6) return; const v = Math.round(t * 120 / 10) *
 const job = { on: false, stage: 0, pax: null, dest: null, t: 0, marker: null };
 function jobButton() {
   if (job2.on) { endJob2('Подработка закончена'); return; }
-  if (!P.car || P.car.type !== 'taxi') { showMenu('Подработка', 'Как в старые добрые — до стримов', [['🛵 Курьер', 'забрать заказ и отвезти', () => startCourier()], ['🧹 Дворник', 'собрать мусор во дворах', () => startJanitor()], ['🚕 Таксист', 'сядь в такси и нажми РАБОТА', () => { }], ['Отмена', '', () => { }]]); return; }
+  if (mini.on) { mini.on = false; toast(`🚐 Смена окончена · пассажиров: ${mini.carried}`, '', 1800); if (storyObj) setObj(...storyObj); else setObj(''); return; }
+  if (!P.car || P.car.type !== 'taxi') { showMenu('Подработка', 'Как в старые добрые — до стримов', [['🛵 Курьер', 'забрать заказ и отвезти', () => startCourier()], ['🚐 Маршрутчик', 'на Газели, Буханке или автобусе', () => startMinibus()], ['🧹 Дворник', 'собрать мусор во дворах', () => startJanitor()], ['🚕 Таксист', 'сядь в такси и нажми РАБОТА', () => { }], ['Отмена', '', () => { }]]); return; }
   if (job.on) { endJob('Смена закончена'); return; }
   job.on = true; job.stage = 0; nextPax(); toast('🚕 Подработка в такси! Забери пассажира', '', 2200);
 }

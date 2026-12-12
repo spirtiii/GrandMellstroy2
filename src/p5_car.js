@@ -167,7 +167,7 @@ function makeCar(type, col) {
   const body = new THREE.Mesh(bodyGeo, bodyMat); body.castShadow = true; body.receiveShadow = true; vis.add(body);
   const panels = G0.panels.map(pd => {
     const piv = new THREE.Group(); piv.position.set(...pd.piv); vis.add(piv);
-    const geo = pd.geo.clone(); const m = new THREE.Mesh(geo, bodyMat); m.castShadow = true; piv.add(m);
+    const geo = pd.geo.clone(); const m = new THREE.Mesh(geo, bodyMat); m.castShadow = false; piv.add(m);
     const hole = new THREE.Mesh(pd.hole, pd.name === 'hood' ? engineMat : holeMat); hole.visible = false; vis.add(hole);
     return { ...pd, pivot: piv, mesh: m, holeM: hole, orig: geo.attributes.position.array.slice(), hp: pd.kind === 'side' ? 70 : 60, ang: 0, loose: false, off: false, lz: (pd.z0 + pd.z1) / 2, lx: pd.side * T.W / 2 };
   });
@@ -204,7 +204,7 @@ function makeCar(type, col) {
     wheelsL: [[-wx, wz], [wx, wz], [-wx, -wz], [wx, -wz]], wheelOff: [0, 0, 0, 0], tyrePop: [0, 0, 0, 0], spin: 0,
     x: 0, z: 0, y: 0, vy: 0, yaw: 0, vx: 0, vz: 0, w: 0, mass: T.mass, I: T.mass * (T.L * T.L + T.W * T.W) / 12, com: (T.belt + BOT) / 2,
     thr: 0, steer: 0, brake: 0, hand: false, ground: true, pitch: 0, roll: 0, hp: T.hp, driver: null, dead: false, deadT: 0, burnT: 0, dentCd: 0, lastHitBy: null, skidT: 0, glassOk: true,
-    tumble: false, q: new THREE.Quaternion(), av: V3(), cy: 0, restT: 0, flipped: false };
+    bent: [0, 0, 0, 0], pull: 0, frontDmg: 0, tumble: false, q: new THREE.Quaternion(), av: V3(), cy: 0, restT: 0, flipped: false };
 }
 function speedOf(c) { return Math.hypot(c.vx, c.vz); }
 function fwdSpeed(c) { return c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw); }
@@ -242,7 +242,7 @@ function carPhysics(c, dt) {
     const tw = -vF / T.wb * Math.tan(sa) * (c.dead ? 0 : 1);
     const k = c.hand ? 2.5 : 7 * wet;
     c.w += (tw - c.w) * Math.min(1, dt * k);
-    if (sideBad) c.w += sideBad * clamp(vF / 20, -1, 1) * dt * .9;
+    if (sideBad || c.pull) c.w += (sideBad + c.pull) * clamp(vF / 20, -1, 1) * dt * .9;
     if (wOff && Math.abs(vF) > 3 && Math.random() < dt * 25) { const i = c.wheelOff.findIndex(v => v); const [wx, wz] = toWorld(c, ...c.wheelsL[i]); sparks(wx, c.y + .1, wz, 2); if (c === P.car) setLoop('skid', .4); }
     if (c.hand && Math.abs(vF) > 6) c.w += -c.steer * dt * 2.2;
     c.vx = fx * vF + rx * vR; c.vz = fz * vF + rz * vR;
@@ -261,7 +261,7 @@ function carPhysics(c, dt) {
       if (c.vy < -7) { sfx('thud', volAt(c.x, c.z)); sparks(c.x, c.y + .2, c.z, 8); damageCar(c, (-c.vy - 7) * 3, null); shakeIf(c, .3); if (c.vy < -11 && Math.random() < .4) { const i = Math.random() * 4 | 0; detachWheel(c, i); } }
       if ((c.vy < -9 && Math.abs(c.w) > 1.6) || Math.abs(c.roll) > .5) { startTumble(c, 0, 2, 0, 2, c.w * 2); return; }
       c.y = gnd; c.vy = 0; c.ground = true;
-      if (c.airT > .5 && c.driver === 'player') stuntLand(c.airT);
+      if (c.airT > .5 && c.driver === 'player') { stuntLand(c.airT); if (c.airT > 3) ach('jump'); }
       c.airT = 0;
     } else c.airT = (c.airT || 0) + dt;
   }
@@ -306,9 +306,17 @@ function impactFx(c, sp, px, pz, lx, lz, snd = 'crash') {
   if (sp > 9 && c.glassOk && (c.hp < T.hp * .6 || sp > 16)) breakGlass(c, v);
   if (sp > 11) detachBumper(c, lz > 0 ? 'f' : 'r', sp);
   if (sp > 6) hitPanels(c, lx, lz, (sp - 6) * 3.2);
+  // bent wheels, steering pull, broken headlights, flying paint chips, radiator steam
+  if (sp > 8) {
+    c.wheelsL.forEach(([wx, wz], i) => { if (Math.hypot(wx - lx, wz - lz) < 1.4 && !c.wheelOff[i]) c.bent[i] = Math.min(.24, c.bent[i] + (sp - 8) * .012 * rand(.5, 1.2)); });
+    c.pull = clamp(c.pull + (lx > 0 ? -1 : 1) * (sp - 8) * .02 * rand(.3, 1), -.6, .6);
+    if (lz > T.L * .3) { c.frontDmg += sp - 8; if (c.frontDmg > 12) c.hl.visible = false; }
+    const col = new THREE.Color(c.col);
+    for (let k = 0; k < Math.min(10, (sp - 6) | 0); k++) chunk(px, c.y + rand(.4, 1), pz, rand(-3, 3) + c.vx * .3, rand(1.5, 4), rand(-3, 3) + c.vz * .3, Math.random() < .6 ? col.getHex() : 0x222222, rand(.06, .14), rand(.8, 1.6));
+  }
   if (sp > 5 && Math.abs(lx) > T.W * .3) for (const m of c.mirrors) if (m.parent && Math.sign(m.position.x) === Math.sign(lx) && Math.abs(m.position.z - lz) < 2.2) detachMirror(c, m);
   if (sp > 13) { let bi = -1, bd = 1.6; c.wheelsL.forEach(([wx, wz], i) => { const d = Math.hypot(wx - lx, wz - lz); if (!c.wheelOff[i] && d < bd) { bd = d; bi = i; } }); if (bi >= 0 && Math.random() < (sp - 12) / 10) detachWheel(c, bi); }
-  if (sp > 8 && c.driver === 'player') { hype(Math.min(6, sp / 4), 'crash'); }
+  if (sp > 8 && c.driver === 'player') { hype(Math.min(6, sp / 4), 'crash'); if (sp > 27.5) ach('crash100'); }
   // frontal hard hit -> ejection through the windshield
   if (sp > 23 && lz > T.L * .25 && Math.abs(lx) < T.W * .45 && !c.tumble && T.mass < 4000) ejectDriver(c, sp);
 }
@@ -333,7 +341,7 @@ function detachPanel(c, pn, boom = false) {
 }
 function breakGlass(c, v = 1) { if (!c.glassOk) return; c.glassOk = false; c.u.uBroken.value = 1; sfx('glass', v); glassBurst(c.x, c.y + c.T.belt + .3, c.z); }
 function dent(c, lx, lz, amt) {
-  if (c.dentCd > 0 || amt < .02) return; c.dentCd = .12; amt = Math.min(amt, .4);
+  if (c.dentCd > 0 || amt < .02) return; c.dentCd = .1; amt = Math.min(amt * 1.3, .5);
   const pos = c.bodyGeo.attributes.position, a = pos.array, o = c.orig;
   const iy = c.T.belt * .75, R = 1.35;
   const len = Math.hypot(lx, lz) || 1, dx = -lx / len, dz = -lz / len;
@@ -341,7 +349,7 @@ function dent(c, lx, lz, amt) {
     const vx = a[i], vy = a[i + 1], vz = a[i + 2];
     const d = Math.hypot(vx - lx, (vy - iy) * .7, vz - lz); if (d > R) continue;
     const f = (1 - d / R) ** 2 * amt * (.8 + Math.random() * .4);
-    let nx = vx + dx * f, ny = vy - f * .35, nz = vz + dz * f;
+    const jt = f * .28; let nx = vx + dx * f + (Math.random() - .5) * jt, ny = vy - f * .35 + (Math.random() - .5) * jt, nz = vz + dz * f + (Math.random() - .5) * jt;
     const ox = o[i], oy = o[i + 1], oz = o[i + 2], dd = Math.hypot(nx - ox, ny - oy, nz - oz);
     if (dd > .6) { const k = .6 / dd; nx = ox + (nx - ox) * k; ny = oy + (ny - oy) * k; nz = oz + (nz - oz) * k; }
     a[i] = nx; a[i + 1] = ny; a[i + 2] = nz;
@@ -493,6 +501,7 @@ function explodeCar(c) {
   if (P.car === c) { exitCar(true); }
 }
 function explosion(x, y, z, R, by, src) {
+  hitCritter(x, z, R, 200);
   for (let i = 0; i < 26; i++) fireP.emit(x + rand(-1, 1), y + rand(-.5, 1.5), z + rand(-1, 1), rand(-7, 7), rand(2, 9), rand(-7, 7), pick([0xff6f00, 0xffd54a, 0xff3d00]), rand(3, 6), rand(.4, .9), 1, 1);
   for (let i = 0; i < 14; i++) smoke(x, y + 1, z, 0x333333, rand(4, 7), rand(2, 3.5));
   debris(x, y, z, 0x2a2a2a, 10, 8);
@@ -510,26 +519,32 @@ const flashLight = new THREE.PointLight(0xffa040, 0, 40, 1.5); scene.add(flashLi
 /* ---------- per-frame visual update ---------- */
 const _cq = new THREE.Quaternion(), _ce = new THREE.Euler(), _we = new THREE.Euler(0, 0, 0, 'YXZ');
 let wheelI = 0;
+const LOD_D = isMobile ? 34 : 48;
 function placeCar(c, dt) {
-  const near = Math.abs(c.x - camera.position.x) + Math.abs(c.z - camera.position.z) < 230;
+  const md = Math.abs(c.x - camera.position.x) + Math.abs(c.z - camera.position.z), near = md < 230;
   c.g.visible = near;
+  // LOD: far cars draw only the body (panels are an exact overlay of it), no small parts, no shadow
+  const det = md < LOD_D;
+  if (c.det !== det) { c.det = det; for (const pn of c.panels) pn.pivot.visible = det; for (const m of c.mirrors) if (m.parent === c.vis) m.visible = det; if (c.fb.parent === c.vis) c.fb.visible = det; if (c.rbm.parent === c.vis) c.rbm.visible = det; }
+  const sh = md < (isMobile ? 50 : 80); if (c.body.castShadow !== sh) c.body.castShadow = sh;
   if (c.tumble) { c.g.position.set(c.x, c.y + c.com, c.z); c.g.quaternion.copy(c.q); c.vis.position.y = -c.com; c.vis.rotation.set(0, 0, 0); }
   else { c.g.position.set(c.x, c.y, c.z); c.g.rotation.set(0, c.yaw, 0); c.vis.position.y = 0; c.vis.rotation.set(c.pitch, 0, c.roll); }
   if (c.lights && !c.dead) { const on = Math.floor(GT.t * 6) % 2; c.lights[0].visible = !!on; c.lights[1].visible = !on; }
   const vF = fwdSpeed(c); c.spin += vF * dt / (c.T.wr || .37);
   if (!near) return;
+  if (c.frontDmg > 20 && !c.dead && Math.random() < dt * 6) { const [sx, sz] = toWorld(c, rand(-.4, .4), c.T.L / 2 - .5); smoke(sx, c.y + c.T.belt, sz, 0xf5f5f5, 1.1, .9); }
   for (const pn of c.panels) if (pn.loose && !pn.off) {
     const flap = Math.min(1, speedOf(c) / 12) * Math.sin(GT.t * 9 + pn.lz) * .18, tgt = clamp(.22 + (1 - pn.hp / 35) * .5, .2, .8) + flap;
     pn.ang += (tgt - pn.ang) * Math.min(1, dt * 6);
     if (pn.kind === 'side') pn.pivot.rotation.y = -pn.side * pn.ang; else pn.pivot.rotation.x = (pn.name === 'hood' ? -1 : 1) * pn.ang * .7;
     if (speedOf(c) > 22 && Math.random() < dt * .25) detachPanel(c, pn);
   }
-  if (!c.dead) c.u.uLight.value = (c.driver || c.type === 'plow' ? .25 + TOD.night * .9 : TOD.night * .15) * (c.hl.visible ? 1 : .4) + (c.brake && c.driver ? .4 : 0);
-  c.vis.updateMatrixWorld(true);
+  if (!c.dead) c.u.uLight.value = (c.driver || c.type === 'plow' ? .25 + TOD.night * .9 : TOD.night * .15) * (c.hl.visible ? 1 : .12) + (c.brake && c.driver ? .4 : 0);
+  c.g.updateMatrixWorld(true); // fresh parent matrix: wheels must not lag one frame behind the body
   for (let i = 0; i < 4 && wheelI < WHEEL_CAP; i++) {
     if (c.wheelOff[i]) continue;
     const [lx, lz] = c.wheelsL[i];
-    _we.set(c.spin, i < 2 ? -c.steer * c.T.steer : 0, 0, 'YXZ'); _cq.setFromEuler(_we);
+    const bend = c.bent ? c.bent[i] : 0; _we.set(c.spin, (i < 2 ? -c.steer * c.T.steer : 0) + bend * Math.sin(c.spin) * .6, bend * Math.cos(c.spin), 'YXZ'); _cq.setFromEuler(_we);
     const sq = c.tyrePop[i] ? .78 : 1, wr = c.T.wr || .37, ws = wr / .37;
     _m4.compose(_vA.set(lx, wr * sq, lz), _cq, _sc.set(ws > 1.2 ? 1.25 : 1, sq * ws, sq * ws)); _m4.premultiply(c.tumble ? c.vis.matrixWorld : c.g.matrixWorld);
     tireMesh.setMatrixAt(wheelI, _m4); rimMesh.setMatrixAt(wheelI, _m4); rimMesh.setColorAt(wheelI, _rimC.setHex(c.rimCol || 0xffffff)); wheelI++;

@@ -70,7 +70,7 @@ function updRace(dt) {
     const place = 1 + RACE.racers.filter(r => r.cp >= RACE.cps.length && r.finT !== undefined && r.finT < RACE.t).length;
     const prize = [0, 2500, 1000, 300][place];
     S.money += prize; updHud(); hype(place === 1 ? 15 : 5, 'fan');
-    if (place === 1) chatMsg(pick(['ЧЕМПИОН 🏆', 'Мелстрой — Доминик Торетто', 'вот это скорость!!!']), 'hot');
+    if (place === 1) ach('race'); if (place === 1) chatMsg(pick(['ЧЕМПИОН 🏆', 'Мелстрой — Доминик Торетто', 'вот это скорость!!!']), 'hot');
     endRace(`🏁 Финиш! Место: <b>${place}</b> · ${RACE.t.toFixed(1)} с · <b>+${fmt(prize)} ₽</b>`, place); return;
   }
   for (const r of RACE.racers) if (r.cp >= RACE.cps.length && r.finT === undefined) r.finT = RACE.t;

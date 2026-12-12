@@ -41,6 +41,7 @@ function sfx(type, vol = 1) {
     case 'thud': noiseHit(.15, 120, 1, .9); break;
     case 'cash': tone(900, 1800, .15, 'square', .14); tone(1300, 2400, .2, 'square', .1, .09); break;
     case 'horn': tone(420, 410, .45, 'square', .18); tone(520, 510, .45, 'square', .12); break;
+    case 'honk': tone(700, 520, .18, 'sawtooth', .16); tone(720, 560, .14, 'square', .08); break;
     case 'jump': tone(300, 600, .15, 'triangle', .2); break;
     case 'door': noiseHit(.25, 900, 3, .5); break;
     case 'click': tone(1200, 800, .05, 'square', .08); break;

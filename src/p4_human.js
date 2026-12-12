@@ -133,7 +133,7 @@ function makeHuman(o = {}) {
   wp('bat', 1, 'gB1', 'elR', [.06, .78, .06], [0, -.68, 0], 0xa1887f); wp('bat', 1, 'gB2', 'elR', [.085, .3, .085], [0, -.95, 0], 0x8d6e63);
   wp('bat', 0, 'gB3', 'spine', [.07, .85, .07], [0, .3, -.19], 0x8d6e63, [0, 0, -.85]);
   part('phone', 'elR', [.06, .14, .02], [.02, -.38, .06], 0x111111, 'handR');
-  const h = { fem, build, root, B, parts, col, anim: { mode: 'idle', speed: 0, ph: Math.random() * 6, t: 0, aim: 0, punch: 0, weapon: null, flinch: 0 }, rd: null, visible: true, wpn: null, wDrawn: false, phoneOn: false, scale: o.scale || 1, carMat: null };
+  const h = { seed: Math.random() * 100, fem, build, root, B, parts, col, anim: { mode: 'idle', speed: 0, ph: Math.random() * 6, t: 0, aim: 0, punch: 0, weapon: null, flinch: 0 }, rd: null, visible: true, wpn: null, wDrawn: false, phoneOn: false, scale: o.scale || 1, carMat: null };
   root.scale.setScalar(h.scale);
   humans.push(h); return h;
 }
@@ -254,6 +254,9 @@ function animate(h, dt) {
     }
     if (a.flinch > 0) { B.spine.rotation.x -= a.flinch * .6; B.head.rotation.x -= a.flinch * .4; }
   }
+  if (a.lookY && mode !== 'lie' && mode !== 'getup') { B.head.rotation.y += a.lookY * .85; B.spine.rotation.y += a.lookY * .2; }
+  // tiny idle life: breathing and weight shift when standing
+  if ((a.speed || 0) < .1 && (mode === 'idle' || mode === 'talk' || mode === 'phone')) { const tt = (a.t || 0) + (h.seed || 0); B.spine.rotation.x += Math.sin(tt * 1.6) * .015; B.hips.rotation.z = Math.sin(tt * .35) * .04; B.head.rotation.x += Math.sin(tt * .5 + 1) * .03; }
   a.pump = Math.max(0, (a.pump || 0) - dt); a.reload = Math.max(0, (a.reload || 0) - dt);
   a.recoil = Math.max(0, (a.recoil || 0) - dt * (RECOIL_DECAY[w] || 8));
   a.punch = Math.max(0, a.punch - dt); a.flinch = Math.max(0, a.flinch - dt * 3);

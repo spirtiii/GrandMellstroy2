@@ -68,6 +68,7 @@ function playerCombat(dt) {
     setTimeout(() => {
       for (const c of chars) { if (c.dead) continue; const dx = c.x - P.x, dz = c.z - P.z, d = Math.hypot(dx, dz); if (d < W.range && Math.abs(angDiff(P.yaw, Math.atan2(dx, dz))) < 1) { hurtChar(c, W.dmg, 'punch', P.x, P.z); if (S.cur === 'bat' && c.hp > 0 && Math.random() < .5) { startRagdoll(c.h, dx / d * 5, 3, dz / d * 5, 2); c.downT = 2.2; } break; } }
       for (const p of propsNear(P.x, P.z, 2.5)) { const d = Math.hypot(p.x - P.x, p.z - P.z); if (d < 1.8 && p.T.mass < 50) kickProp(p, Math.sin(P.yaw) * 7, 3, Math.cos(P.yaw) * 7); }
+      hitCritter(P.x + Math.sin(P.yaw), P.z + Math.cos(P.yaw), 1.3, S.cur === 'bat' ? 30 : 12);
     }, 120);
     input.fire = input.keys.KeyJ || false;
     return;
@@ -144,6 +145,7 @@ function updRockets(dt) {
 function nearestCar(r = 3.8) { let b = null, bd = r; for (const c of cars) { if (c.dead || c.burnT) continue; const d = Math.hypot(c.x - P.x, c.z - P.z) - c.T.L / 4; if (d < bd && Math.abs(c.y - P.y) < 2) { bd = d; b = c; } } return b; }
 function enterCar(c) {
   if (c.burnT || c.dead) return toast('Она горит, братан!', 'bad', 1500);
+  if (!c.owned && !c.keep) ach('firstCar');
   if (c.driver === 'npc' || c.driver === 'cop') {
     const cop = c.driver === 'cop';
     const p = exitDriver(c, false); if (p && !cop && Math.random() < .2) { p.state = 'fight'; bubble(p, 'Моя тачка!!!', 2); } else if (p) bubble(p, pick(['Моя тачка!!!', 'Мелстрой, верни!', 'Ты чё творишь?!', 'Полиция!!!']), 2);

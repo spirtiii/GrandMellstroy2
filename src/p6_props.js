@@ -7,7 +7,7 @@ function mergeGeos(list) { // [[geo, matrix]] -> one geometry (non-indexed)
 }
 const M = (x, y, z, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V3(1, 1, 1));
 const lampHeadMat = new THREE.MeshLambertMaterial({ color: 0xfff8e1, emissive: 0xffe082, emissiveIntensity: 0 });
-nightListeners.push(n => lampHeadMat.emissiveIntensity = n * 2);
+nightListeners.push(n => { lampHeadMat.emissiveIntensity = n * 3; const sm = stdCache.get(lampHeadMat); if (sm) sm.emissiveIntensity = n * 3; });
 const PROP_T = {
   lamp: { r: .25, h: 5.6, mass: 120, parts: [[mergeGeos([[new THREE.CylinderGeometry(.08, .12, 5.4, 6), M(0, 2.7, 0)], [new THREE.BoxGeometry(.08, .08, 1.2), M(0, 5.35, .55)]]), new THREE.MeshLambertMaterial({ color: 0x37474f })], [new THREE.BoxGeometry(.5, .16, .36).translate(0, 5.26, 1.1), lampHeadMat]] },
   bench: { r: .8, h: .9, mass: 60, parts: [[mergeGeos([[new THREE.BoxGeometry(1.8, .08, .5), M(0, .45, 0)], [new THREE.BoxGeometry(1.8, .45, .07), M(0, .72, -.24, -.15)], [new THREE.BoxGeometry(.08, .45, .45), M(-.8, .22, 0)], [new THREE.BoxGeometry(.08, .45, .45), M(.8, .22, 0)]]), new THREE.MeshLambertMaterial({ color: 0x8d6e63 })]] },
@@ -34,12 +34,22 @@ function initProps() {
     });
   }
 }
+let lampPools = null;
+function initLampPools() {
+  const L = propSpots.lamp; if (!L.length) return;
+  const mat = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffc070, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  lampPools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, L.length); const o = new THREE.Object3D();
+  L.forEach(([x, z, rot], i) => { o.position.set(x + Math.sin(rot) * 1.1, .25, z + Math.cos(rot) * 1.1); o.rotation.set(0, 0, 0); o.scale.set(9, 1, 9); o.updateMatrix(); lampPools.setMatrixAt(i, o.matrix); });
+  lampPools.renderOrder = 3; lampPools.frustumCulled = false; city.add(lampPools);
+  nightListeners.push(n => { mat.opacity = n * .55; lampPools.visible = n > .03; });
+}
+function killPool(p) { if (!lampPools || p.t !== 'lamp') return; _m4.makeScale(0, 0, 0); lampPools.setMatrixAt(p.i, _m4); lampPools.instanceMatrix.needsUpdate = true; }
 function propMatrix(p) { _m4.compose(_vA.set(p.x, p.y, p.z), p.q, _sc.set(1, 1, 1)); for (const m of propMeshes[p.t]) { m.setMatrixAt(p.i, _m4); m.instanceMatrix.needsUpdate = true; } }
 function kickProp(p, vx, vy, vz, spin = 6) {
   if (!p.dyn) { p.dyn = true; punhash(p); dynProps.push(p); }
   p.v.set(vx, vy, vz); p.w.set(rand(-spin, spin), rand(-spin, spin), rand(-spin, spin)); p.rest = 0; p.y += .05;
   if (p.t === 'hydrant' && !p.broken) { p.broken = true; geysers.push({ x: p.x, z: p.z, t: 10 }); sfx('splash', volAt(p.x, p.z)); }
-  if (p.t === 'lamp') p.broken = true;
+  if (p.t === 'lamp') { if (!p.broken) killPool(p); p.broken = true; }
 }
 const geysers = [];
 const _wq = new THREE.Quaternion();

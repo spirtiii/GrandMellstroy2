@@ -2,16 +2,22 @@
 /* =================== HUMANS: instanced rig + procedural animation + verlet ragdoll =================== */
 const humans = [];
 const BODY_CAP = 2400, HEAD_CAP = 140;
-const bodyMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), BODY_CAP);
-const faceTex = canvasTex(64, 64, (g) => {
-  g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64);
-  g.fillStyle = '#fff'; g.fillRect(14, 22, 12, 9); g.fillRect(38, 22, 12, 9);
-  g.fillStyle = '#2b1d14'; g.fillRect(18, 23, 6, 7); g.fillRect(42, 23, 6, 7);
-  g.fillStyle = '#5a3d2b'; g.fillRect(12, 16, 16, 3); g.fillRect(36, 16, 16, 3);
-  g.fillStyle = '#d9a089'; g.fillRect(29, 30, 6, 10);
-  g.fillStyle = '#8a3b33'; g.fillRect(22, 46, 20, 4);
+const fabricN = Q.pbr ? TX('concrete_n.jpg', 1) : null;
+const bodyGeo = (() => { const g = new THREE.BoxGeometry(1, 1, 1, 1, 2, 1); return g; })();
+const bodyMesh = new THREE.InstancedMesh(bodyGeo, Q.pbr ? new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .78, normalMap: fabricN, normalScale: new THREE.Vector2(.35, .35) }) : new THREE.MeshLambertMaterial({ color: 0xffffff }), BODY_CAP);
+const faceTex = canvasTex(128, 128, (g) => {
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128);
+  const sh = g.createLinearGradient(0, 0, 128, 0); sh.addColorStop(0, 'rgba(0,0,0,.12)'); sh.addColorStop(.25, 'rgba(0,0,0,0)'); sh.addColorStop(.75, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.12)'); g.fillStyle = sh; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = 'rgba(120,60,40,.18)'; g.beginPath(); g.ellipse(30, 78, 12, 8, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(98, 78, 12, 8, 0, 0, 7); g.fill();
+  for (const x of [38, 90]) { g.fillStyle = '#fbfbfb'; g.beginPath(); g.ellipse(x, 52, 13, 8, 0, 0, 7); g.fill(); g.fillStyle = '#4a3020'; g.beginPath(); g.arc(x + 1, 52, 6.5, 0, 7); g.fill(); g.fillStyle = '#111'; g.beginPath(); g.arc(x + 1, 52, 3.2, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(x + 2, 48, 2.5, 2.5); g.strokeStyle = 'rgba(60,30,20,.6)'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x, 52, 13, 8, 0, Math.PI, 0); g.stroke(); }
+  g.fillStyle = '#3a2416'; g.save(); g.translate(38, 37); g.rotate(-.08); g.fillRect(-15, -3, 30, 6); g.restore(); g.save(); g.translate(90, 37); g.rotate(.08); g.fillRect(-15, -3, 30, 6); g.restore();
+  g.fillStyle = 'rgba(140,80,60,.35)'; g.beginPath(); g.moveTo(64, 56); g.lineTo(57, 82); g.lineTo(71, 82); g.fill();
+  g.fillStyle = 'rgba(90,40,30,.45)'; g.fillRect(56, 82, 16, 3);
+  g.fillStyle = '#9b4a3f'; g.beginPath(); g.moveTo(46, 98); g.quadraticCurveTo(64, 108, 82, 98); g.quadraticCurveTo(64, 102, 46, 98); g.fill();
+  g.fillStyle = 'rgba(70,40,30,.12)'; g.fillRect(40, 105, 48, 18);
 }, false);
-const headMats = [0, 1, 2, 3, 4, 5].map(i => i === 4 ? new THREE.MeshLambertMaterial({ map: faceTex }) : new THREE.MeshLambertMaterial({ color: 0xffffff }));
+const HM = Q.pbr ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial;
+const headMats = [0, 1, 2, 3, 4, 5].map(i => i === 4 ? new HM(Q.pbr ? { map: faceTex, roughness: .6 } : { map: faceTex }) : new HM(Q.pbr ? { color: 0xffffff, roughness: .6 } : { color: 0xffffff }));
 const headMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), headMats, HEAD_CAP);
 for (const m of [bodyMesh, headMesh]) { m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.count = 0; m.setColorAt(0, new THREE.Color()); scene.add(m); }
 

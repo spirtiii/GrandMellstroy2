@@ -216,6 +216,14 @@ function step(dt) {
   if (flashLight.intensity > 0) flashLight.intensity = Math.max(0, flashLight.intensity - dt * 900);
   saveT += dt; if (saveT > 20) { saveT = 0; save(); }
 }
+let headSpot = null;
+function updHeadlight() {
+  if (!Q.pbr) return;
+  if (!headSpot) { headSpot = new THREE.SpotLight(0xfff2d0, 0, 45, .55, .5, 1.2); scene.add(headSpot); scene.add(headSpot.target); }
+  const c = P.car; const on = c && !c.dead && TOD.night > .15 && c.hl.visible;
+  headSpot.intensity = on ? 900 * TOD.night : 0;
+  if (on) { const [x, z] = toWorld(c, 0, c.T.L / 2); headSpot.position.set(x, c.y + .9, z); const [tx, tz] = toWorld(c, 0, c.T.L / 2 + 15); headSpot.target.position.set(tx, c.y, tz); }
+}
 function renderFrame(dt) {
   updCamera(dt);
   updSky(playing && !paused ? dt : 0, camera.position.x, camera.position.z);
@@ -223,18 +231,30 @@ function renderFrame(dt) {
   collectGlows(); flushGlow(); flushWheels();
   renderHumans();
   if (playing) { drawMap(); updMiniHud(); }
-  renderer.render(scene, camera);
+  SH.time.value = GT.t; updEnv(dt); updPost(); updHeadlight();
+  if (waterMat.normalMap) { waterMat.normalMap.offset.x = GT.t * .03; waterMat.normalMap.offset.y = GT.t * .02; }
+  if (composer) composer.render(dt); else renderer.render(scene, camera);
 }
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (TEST && window.__manual) return;
   step(dt); renderFrame(dt);
-  fpsAcc += dt; fpsN++; if (fpsAcc > 1) { FPS = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+  fpsAcc += dt; fpsN++; if (fpsAcc > 1) { FPS = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; adaptQuality(); }
 }
+// adaptive resolution: keep the game smooth on weak phones
+let curPR = renderer.getPixelRatio(), slowS = 0, fastS = 0;
+function adaptQuality() {
+  if (!playing || paused || document.hidden) return;
+  if (FPS < 30) { slowS++; fastS = 0; } else if (FPS > 55) { fastS++; slowS = 0; } else { slowS = Math.max(0, slowS - 1); fastS = 0; }
+  if (slowS >= 4) { slowS = 0; if (curPR > .8) { curPR = Math.max(.75, curPR - .15); setPR(); } else if (bloomPass && bloomPass.enabled) { bloomPass.enabled = false; } }
+  if (fastS >= 8 && curPR < Math.min(devicePixelRatio, Q.pr)) { fastS = 0; curPR = Math.min(Q.pr, curPR + .1); setPR(); }
+}
+function setPR() { renderer.setPixelRatio(curPR); if (composer) composer.setPixelRatio(curPR); resize(); }
 
 /* =================== START =================== */
-initDoorMarkers(); initProps(); initPickups();
+initDoorMarkers(); initProps(); initLampPools(); initPickups();
+upgradeMats(city);
 buildPlayerModel();
 function enterInteriorNow(d) { const I = interiors[d.id] || buildInterior(d); P.inside = I; P.x = I.X; P.z = I.Z + 2; P.yaw = Math.PI; camYaw = Math.PI; setIndoor(true); }
 if (!S.cars.length) S.cars = ['gelik'];
@@ -243,6 +263,7 @@ enterInteriorNow(POI.mansion);
 camera.position.set(P.x, 3, P.z + 5);
 updHud(); updControls(); setObj('');
 for (let i = 0; i < 10; i++) spawnTraffic(pick(['sedan', 'sedan', 'taxi', 'van']), POI.mansion.x, POI.mansion.z, 30, 140);
+updEnv(0, true);
 requestAnimationFrame(frame);
 $('#load').textContent = '';
 if (S.story > 0 || S.money !== 300) $('#reset').style.display = '';

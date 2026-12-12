@@ -6,10 +6,9 @@ function buildInterior(d) {
   const W = kind === 'mansion' ? 26 : kind === 'shop' ? 16 : 12, D = kind === 'mansion' ? 20 : kind === 'shop' ? 12 : 10, H = 4.2;
   const X = 3000 + d.id * 70, Z = 3000;
   const grp = new THREE.Group(); scene.add(grp);
-  const floorTex = canvasTex(128, 128, (g) => { if (kind === 'house') { g.fillStyle = '#a1887f'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#8d6e63'; g.lineWidth = 2; for (let i = 0; i < 128; i += 16) { g.beginPath(); g.moveTo(0, i); g.lineTo(128, i); g.stroke(); for (let k = (i / 16 % 2) * 32; k < 128; k += 64) { g.beginPath(); g.moveTo(k, i); g.lineTo(k, i + 16); g.stroke(); } } } else { g.fillStyle = kind === 'mansion' ? '#f5f5f5' : '#cfd8dc'; g.fillRect(0, 0, 128, 128); g.fillStyle = kind === 'mansion' ? '#e0e0e0' : '#b0bec5'; for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) if ((i + k) % 2) g.fillRect(i * 32, k * 32, 32, 32); } noise(g, 128, 128, .05, 400); });
-  floorTex.repeat.set(W / 4, D / 4);
+  const floorMat = kind === 'house' ? pbr('wood', { rep: 1, rough: .55 }) : pbr('tiles', { rep: 1, rough: .25, color: kind === 'mansion' ? 0xffffff : 0xdfe6ea });
   const wallCol = kind === 'mansion' ? 0xfff8e1 : kind === 'shop' ? ({ guns: 0x546e7a, food: 0xfff176, cars: 0xe3f2fd, clothes: 0xf8bbd0 })[d.shop] : pick([0xd7ccc8, 0xc5e1a5, 0xb3e5fc, 0xffe0b2, 0xe1bee7]);
-  const fl = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshLambertMaterial({ map: floorTex })); fl.rotation.x = -Math.PI / 2; fl.position.set(X, 0, Z); fl.receiveShadow = true; grp.add(fl);
+  const flg = new THREE.PlaneGeometry(W, D); { const uv = flg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * W / 4, uv.getY(i) * D / 4); } const fl = new THREE.Mesh(flg, floorMat); fl.rotation.x = -Math.PI / 2; fl.position.set(X, 0, Z); fl.receiveShadow = true; grp.add(fl);
   const ce = new THREE.Mesh(new THREE.PlaneGeometry(W, D), lam(0xfafafa)); ce.rotation.x = Math.PI / 2; ce.position.set(X, H, Z); grp.add(ce);
   const wall = (x0, x1, z0, z1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, H, z1 - z0), lam(wallCol)); m.position.set((x0 + x1) / 2, H / 2, (z0 + z1) / 2); m.receiveShadow = true; grp.add(m); addBox(x0, x1, z0, z1, 99); };
   wall(X - W / 2 - .4, X + W / 2 + .4, Z - D / 2 - .4, Z - D / 2); wall(X - W / 2 - .4, X + W / 2 + .4, Z + D / 2, Z + D / 2 + .4);
@@ -54,11 +53,12 @@ function buildInterior(d) {
   }
   for (const s of spots) { const m = makeMarker(s.label === 'ВЫЙТИ' ? 0xffffff : 0x29b6f6, .6); m.scale.y = .3; m.position.set(s.x, .4, s.z); grp.add(m); }
   for (const n of npcs) { n.root.rotation.y = n.root.rotation.y || 0; }
+  upgradeMats(grp);
   return interiors[d.id] = { grp, X, Z, W, D, spots, door: d, npcs };
 }
 let fadeBusy = false;
 function fade(fn) { if (fadeBusy) return; fadeBusy = true; $('#fade').style.opacity = 1; setTimeout(() => { fn(); $('#fade').style.opacity = 0; fadeBusy = false; }, 380); }
-function setIndoor(on) { indoorSky = on; sky.visible = !on; for (const c of clouds) c.visible = !on; if (on) { scene.fog.near = 20; scene.fog.far = 60; scene.fog.color.setHex(0x111111); scene.background = new THREE.Color(0x111111); } else scene.background = null; }
+function setIndoor(on) { indoorSky = on; setTimeout(() => updEnv(0, true), 0); sky.visible = !on; for (const c of clouds) c.visible = !on; if (on) { scene.fog.near = 20; scene.fog.far = 60; scene.fog.color.setHex(0x111111); scene.background = new THREE.Color(0x111111); } else scene.background = null; }
 function enterInterior(d) {
   sfx('door');
   fade(() => {
@@ -126,7 +126,7 @@ let paused = false, radioOn = true;
 function openPause() {
   if (!playing) return; paused = true;
   const qn = { low: 'низкая', med: 'средняя', high: 'высокая' };
-  showMenu('Пауза', `Grand of Melstroy 2 · v2.0 · подписчиков: ${fmt(S.subs)}`, [
+  showMenu('Пауза', `Grand of Melstroy 2 · v3.0 · подписчиков: ${fmt(S.subs)}`, [
     ['▶ Продолжить', '', () => { paused = false; }],
     ['📻 Радио в машине: ' + (radioOn ? 'вкл' : 'выкл'), '', () => { radioOn = !radioOn; if (!radioOn) music.pause(); else if (P.car) music.play().catch(() => { }); paused = false; }],
     ['🎨 Графика: ' + qn[QUAL], 'перезапуск', () => { const n = { low: 'med', med: 'high', high: 'low' }[QUAL]; localStorage.setItem('gm2qual', n); save(); location.reload(); }],

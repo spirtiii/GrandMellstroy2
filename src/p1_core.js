@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import { EffectComposer } from './addons/postprocessing/EffectComposer.js';
+import { RenderPass } from './addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from './addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from './addons/postprocessing/OutputPass.js';
+import { ShaderPass } from './addons/postprocessing/ShaderPass.js';
 /* =====================================================================
    GRAND OF MELSTROY 2 — 3D  (v2: physics, ragdolls, day/night)
    ===================================================================== */
@@ -18,11 +23,17 @@ const GT = { t: 0 }; // game clock (seconds)
 /* ---------- quality ---------- */
 const isMobile = matchMedia('(pointer:coarse)').matches;
 let QUAL = localStorage.getItem('gm2qual') || (isMobile ? 'med' : 'high');
-const Q = { low: { pr: 1, shadow: 0, rain: 250, tex: 256 }, med: { pr: 1.35, shadow: 1024, rain: 500, tex: 512 }, high: { pr: 2, shadow: 2048, rain: 900, tex: 512 } }[QUAL] || { pr: 1.35, shadow: 1024, rain: 500, tex: 512 };
+const QT = {
+  low: { pr: 1, shadow: 0, rain: 250, tex: 256, pbr: false, post: false, msaa: 0, env: 0, grass: 0, phys: false },
+  med: { pr: 1.25, shadow: 1024, rain: 500, tex: 512, pbr: true, post: true, msaa: 2, env: 128, grass: 7000, phys: false },
+  high: { pr: 1.75, shadow: 2048, rain: 900, tex: 512, pbr: true, post: true, msaa: 4, env: 256, grass: 16000, phys: true },
+};
+if (!QT[QUAL]) QUAL = 'med';
+const Q = QT[QUAL];
 
 /* ---------- renderer ---------- */
 const canvas = $('#c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: QUAL !== 'low', powerPreference: 'high-performance', preserveDrawingBuffer: TEST });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !Q.post && QUAL !== 'low', powerPreference: 'high-performance', preserveDrawingBuffer: TEST });
 renderer.setPixelRatio(Math.min(devicePixelRatio, Q.pr));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -30,7 +41,8 @@ if (Q.shadow) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THR
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xbfe3ff, 80, 240);
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 600);
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+let composer = null, bloomPass = null, gradePass = null;
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (composer) { composer.setSize(w, h); bloomPass.resolution.set(w / 2, h / 2); } }
 addEventListener('resize', resize); resize();
 const hemi = new THREE.HemisphereLight(0xdff1ff, 0x5a4a3a, 1.1); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1d6, 2.2); scene.add(sun); scene.add(sun.target);
@@ -60,6 +72,126 @@ const cloudTex = (() => { const c = document.createElement('canvas'); c.width = 
 const cloudMat = new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, depthWrite: false, fog: false, opacity: .85 });
 const clouds = [];
 for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(160, 80), cloudMat); m.rotation.x = Math.PI / 2; m.position.set(rand(-500, 500), rand(120, 170), rand(-500, 500)); m.rotation.z = rand(0, 6); m.scale.setScalar(rand(.7, 1.5)); m.renderOrder = -9; scene.add(m); clouds.push(m); }
+
+
+/* ---------- texture loading ---------- */
+const texLoader = new THREE.TextureLoader(); const texCache = {};
+let texPending = 0; const texReady = [];
+function TX(name, rep = 1, color = false) {
+  const key = name + '|' + rep;
+  if (texCache[key]) return texCache[key];
+  texPending++;
+  const t = texLoader.load('tex/' + name, () => { texPending--; if (!texPending) texReady.forEach(f => f()); }, undefined, () => { texPending--; });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = isMobile ? 4 : 8;
+  if (color) t.colorSpace = THREE.SRGBColorSpace;
+  return texCache[key] = t;
+}
+// PBR material factory: falls back to Lambert on low quality
+function pbr(name, o = {}) {
+  const rep = o.rep || 1;
+  if (!Q.pbr) { const m = new THREE.MeshLambertMaterial({ map: name ? TX(name + '_c.jpg', rep, true) : null, color: o.color ?? 0xffffff }); if (o.emis) { m.emissiveMap = TX(o.emis, rep, true); m.emissive.setHex(0xffffff); m.emissiveIntensity = 0; } return m; }
+  const P = { map: name ? TX(name + '_c.jpg', rep, true) : null, color: o.color ?? 0xffffff, roughness: o.rough ?? 1, metalness: o.metal ?? 0, envMapIntensity: o.env ?? 1 };
+  if (name && o.normal !== false) { P.normalMap = TX(name + '_n.jpg', rep); P.normalScale = new THREE.Vector2(o.ns ?? 1, o.ns ?? 1); }
+  if (o.orm) { const t = TX(name + '_orm.jpg', rep); P.roughnessMap = t; P.metalnessMap = t; if (o.ao !== false) { P.aoMap = t; P.aoMapIntensity = o.aoI ?? 1; } }
+  const m = new THREE.MeshStandardMaterial(P);
+  if (o.emis) { m.emissiveMap = TX(o.emis, rep, true); m.emissive.setHex(0xffffff); m.emissiveIntensity = 0; }
+  return m;
+}
+// shader patch: darken near the ground (fake AO) + wetness
+const SH = { time: { value: 0 }, wet: { value: 0 } };
+function groundAO(m, strength = .45, h = 3.2) {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    prev && prev(sh, r);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWY = (modelMatrix * vec4(transformed, 1.0)).y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <map_fragment>', `#include <map_fragment>\ndiffuseColor.rgb *= mix(${(1 - strength).toFixed(2)}, 1.0, smoothstep(0.0, ${h.toFixed(1)}, vWY));`);
+  };
+  m.customProgramCacheKey = () => 'gao' + strength + h;
+  return m;
+}
+function wetSurface(m, puddleTex) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uWet = SH.wet; sh.uniforms.uPud = { value: puddleTex };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWet; uniform sampler2D uPud;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat pud = smoothstep(.35,.7,texture2D(uPud, vMapUv * .31).r) * uWet;\ndiffuseColor.rgb *= mix(1.0, .55, uWet) * mix(1.0, .7, pud);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, roughnessFactor * .45, uWet); roughnessFactor = mix(roughnessFactor, .03, pud);');
+  };
+  m.customProgramCacheKey = () => 'wet';
+  return m;
+}
+function windSway(m, amp = .12, hMin = 0) {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    prev && prev(sh, r); sh.uniforms.uTime = SH.time;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+      vec3 ip = instanceMatrix[3].xyz;
+      #else
+      vec3 ip = vec3(0.);
+      #endif
+      float sw = max(position.y - ${hMin.toFixed(2)}, 0.0);
+      transformed.x += sin(uTime * 1.7 + ip.x * .37 + ip.z * .21) * ${amp.toFixed(3)} * sw;
+      transformed.z += cos(uTime * 1.3 + ip.z * .41) * ${amp.toFixed(3)} * .7 * sw;`);
+  };
+  m.customProgramCacheKey = () => 'wind' + amp + hMin;
+  return m;
+}
+
+// convert simple Lambert materials to PBR (keeps colour, maps, emissive)
+const stdCache = new Map();
+function toStd(m) {
+  if (!Q.pbr || !m || !m.isMeshLambertMaterial) return m;
+  if (stdCache.has(m)) return stdCache.get(m);
+  const n = new THREE.MeshStandardMaterial({ color: m.color, map: m.map, emissive: m.emissive, emissiveMap: m.emissiveMap, emissiveIntensity: m.emissiveIntensity, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, depthWrite: m.depthWrite, side: m.side, vertexColors: m.vertexColors, flatShading: m.flatShading, polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits, roughness: .82, metalness: 0 });
+  if (m.onBeforeCompile && m.customProgramCacheKey) { n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey; }
+  n.userData.from = m; stdCache.set(m, n); return n;
+}
+function upgradeMats(root) { if (!Q.pbr) return; root.traverse(o => { if (!o.isMesh) return; o.material = Array.isArray(o.material) ? o.material.map(toStd) : toStd(o.material); }); }
+
+/* ---------- sky reflections (environment map) ---------- */
+const envScene = new THREE.Scene();
+const envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 24, 12), sky.material); envScene.add(envSky);
+const envGround = new THREE.Mesh(new THREE.CircleGeometry(49, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3a3a3c })); envGround.position.y = -2; envScene.add(envGround);
+const pmrem = Q.env ? new THREE.PMREMGenerator(renderer) : null; let envRT = null, envT = 0, envNight = -1;
+function updEnv(dt, force) {
+  if (!pmrem) return; envT -= dt;
+  if (!force && envT > 0 && Math.abs(envNight - TOD.night - TOD.rain) < .08) return;
+  envT = 6; envNight = TOD.night + TOD.rain;
+  envGround.material.color.setRGB(.18, .18, .19).multiplyScalar(1 - TOD.night * .8);
+  const old = envRT; envRT = pmrem.fromScene(envScene, 0, .1, 200, { size: Q.env }); scene.environment = envRT.texture;
+  scene.environmentIntensity = indoorSky ? .35 : 1 - TOD.night * .55; if (old) old.dispose();
+}
+
+/* ---------- post processing ---------- */
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, uVig: { value: .28 }, uSat: { value: 1.12 }, uCon: { value: 1.06 }, uTint: { value: new THREE.Color(1.0, .99, .96) }, uRain: { value: 0 }, uTime: SH.time },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uSat, uCon, uRain, uTime; uniform vec3 uTint; varying vec2 vUv;
+    void main(){ vec2 uv = vUv;
+      vec4 c = texture2D(tDiffuse, uv);
+      float l = dot(c.rgb, vec3(.2126,.7152,.0722));
+      c.rgb = mix(vec3(l), c.rgb, uSat);
+      c.rgb = (c.rgb - .5) * uCon + .5;
+      c.rgb *= uTint;
+      vec2 d = uv - .5; c.rgb *= 1. - dot(d, d) * uVig * 2.2;
+      gl_FragColor = c; }`
+};
+if (Q.post) {
+  const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: Q.msaa });
+  composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), .45, .55, .92);
+  composer.addPass(bloomPass);
+  gradePass = new ShaderPass(GradeShader); composer.addPass(gradePass);
+  composer.addPass(new OutputPass());
+  composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight);
+}
+function updPost() {
+  if (!bloomPass) return;
+  const n = TOD.night;
+  bloomPass.strength = .25 + n * .32 + TOD.rain * .08; bloomPass.threshold = .92 - n * .1; bloomPass.radius = .45;
+  gradePass.uniforms.uSat.value = 1.12 - TOD.rain * .25; gradePass.uniforms.uTint.value.setRGB(1 - n * .06, 1 - n * .02, .96 + n * .08);
+}
 
 const TOD = { t: 10 / 24, speed: 1 / (20 * 60), night: 0, weather: 'clear', rain: 0, wetT: 0 };
 const C = (h) => new THREE.Color(h);
@@ -97,14 +229,16 @@ function updSky(dt, px, pz) {
   skyU.sunDir.value.copy(sd);
   sun.color.copy(sd.y > -.05 ? _c3 : C(0x8899cc));
   sun.intensity = (sd.y > -.05 ? sunInt : .55) * (1 - wet * .6);
-  hemi.intensity = hemiInt * (1 - wet * .25);
+  hemi.intensity = hemiInt * (1 - wet * .25) * (Q.pbr && !indoorSky ? .45 : 1);
   hemi.color.copy(_c2).lerp(C(0xffffff), .4);
   if (!indoorSky) { scene.fog.color.copy(_c2); scene.fog.far = 240 - wet * 90 - night * 40; scene.fog.near = 60 - wet * 30; }
   sun.position.set(px + ld.x * 150, ld.y * 150, pz + ld.z * 150); sun.target.position.set(px, 0, pz);
   sky.position.set(px, 0, pz);
   for (const c of clouds) { c.position.x += dt * 2; if (c.position.x > px + 500) c.position.x -= 1000; if (c.position.x < px - 500) c.position.x += 1000; }
   cloudMat.opacity = .85 - night * .55 + wet * .15; cloudMat.color.setScalar(1 - night * .7 - wet * .35);
+  SH.wet.value = clamp(TOD.rain * 1.3, 0, 1);
   for (const f of nightListeners) f(night);
+  for (const [a, b] of stdCache) if (a.emissiveMap || a.emissiveIntensity !== 1) b.emissiveIntensity = a.emissiveIntensity;
 }
 
 /* ---------- canvas textures ---------- */

@@ -57,7 +57,7 @@ const volAt = (x, z) => clamp(1 - Math.hypot(x - P.x, z - P.z) / 70, 0, 1);
 
 /* =================== MATERIAL CACHE =================== */
 const matCache = new Map();
-const lam = c => { if (!matCache.has(c)) matCache.set(c, new THREE.MeshLambertMaterial({ color: c })); return matCache.get(c); };
+const lam = c => { if (!matCache.has(c)) matCache.set(c, Q.pbr ? new THREE.MeshStandardMaterial({ color: c, roughness: .8 }) : new THREE.MeshLambertMaterial({ color: c })); return matCache.get(c); };
 const basic = c => { const k = 'b' + c; if (!matCache.has(k)) matCache.set(k, new THREE.MeshBasicMaterial({ color: c })); return matCache.get(k); };
 
 /* =================== SOFT PARTICLES (one draw call per pool) =================== */
@@ -97,7 +97,7 @@ function fire(x, y, z, size = 1.6) { fireP.emit(x + rand(-.5, .5), y, z + rand(-
 function glowAt(x, y, z, col, size, life = .06) { fireP.emit(x, y, z, 0, 0, 0, col, size, life, 1, 0); }
 
 /* chunks: blood drops, debris, glass (instanced boxes) */
-const CH_N = 300, chunkMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), CH_N);
+const CH_N = 300, chunkMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), Q.pbr ? new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .5 }) : new THREE.MeshLambertMaterial({ color: 0xffffff }), CH_N);
 chunkMesh.frustumCulled = false; chunkMesh.castShadow = false; scene.add(chunkMesh);
 const chunks = []; for (let i = 0; i < CH_N; i++) { chunks.push({ life: 0, p: V3(), v: V3(), r: V3(), w: V3(), s: 1, grav: 18 }); chunkMesh.setColorAt(i, _c1.setHex(0xffffff)); }
 let chI = 0; const _o = new THREE.Object3D();
@@ -128,7 +128,7 @@ class DecalPool {
   constructor(n, tex, opts = {}) {
     this.n = n; this.i = 0;
     const g = new THREE.PlaneGeometry(1, 1);
-    this.m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, ...opts }), n);
+    this.m = new THREE.InstancedMesh(g, new (Q.pbr ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial)({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, ...opts }), n);
     this.m.frustumCulled = false; this.m.receiveShadow = true; this.m.renderOrder = 2;
     for (let i = 0; i < n; i++) { _o.position.set(0, -999, 0); _o.scale.setScalar(0); _o.updateMatrix(); this.m.setMatrixAt(i, _o.matrix); }
     scene.add(this.m);

@@ -11,13 +11,14 @@ const CARS = {
   swat: { name: 'Спецназ', L: 5.4, W: 2.1, belt: 1.25, roof: 2.5, cr: -2.6, cf: 1.5, rs: .02, fs: .4, hood: .2, wb: 3.3, mass: 3000, acc: 10, vmax: 36, grip: 16, steer: .5, hp: 320, boxy: true, vanBody: true, col: 0x1a237e },
 };
 const CAR_COLS = [0xc62828, 0x1565c0, 0x2e7d32, 0xeeeeee, 0x424242, 0x6a1b9a, 0xef6c00, 0x00838f, 0x9e9d24, 0x795548, 0x90a4ae, 0x0d47a1, 0x880e4f];
-const glassMat = new THREE.MeshPhongMaterial({ color: 0x1c2a38, specular: 0x99aacc, shininess: 120 });
-const plastic = new THREE.MeshLambertMaterial({ color: 0x1d1d1d });
-const chromeMat = new THREE.MeshPhongMaterial({ color: 0xcfd8dc, specular: 0xffffff, shininess: 90 });
-const burntMat = new THREE.MeshLambertMaterial({ color: 0x1a1816 });
-const headMat = new THREE.MeshBasicMaterial({ color: 0xfffde7 }), tailMat = new THREE.MeshBasicMaterial({ color: 0xb71c1c });
+const STD = Q.pbr ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial;
+const glassMat = Q.pbr ? new THREE.MeshStandardMaterial({ color: 0x0c141c, metalness: .9, roughness: .04, envMapIntensity: 1.4 }) : new THREE.MeshPhongMaterial({ color: 0x1c2a38, specular: 0x99aacc, shininess: 120 });
+const plastic = Q.pbr ? new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: .55 }) : new THREE.MeshLambertMaterial({ color: 0x1d1d1d });
+const chromeMat = Q.pbr ? new THREE.MeshStandardMaterial({ color: 0xdde3e6, metalness: 1, roughness: .12 }) : new THREE.MeshPhongMaterial({ color: 0xcfd8dc, specular: 0xffffff, shininess: 90 });
+const burntMat = Q.pbr ? new THREE.MeshStandardMaterial({ color: 0x1a1816, roughness: 1 }) : new THREE.MeshLambertMaterial({ color: 0x1a1816 });
+const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.55, 1.3) }), tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, .05, .04) });
 const WHEEL_CAP = 240;
-const tireMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.37, .37, .26, 14).rotateZ(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x151515 }), WHEEL_CAP);
+const tireMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.37, .37, .26, 16).rotateZ(Math.PI / 2), Q.pbr ? new THREE.MeshStandardMaterial({ color: 0x141414, roughness: .92 }) : new THREE.MeshLambertMaterial({ color: 0x151515 }), WHEEL_CAP);
 const rimMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.22, .22, .28, 10).rotateZ(Math.PI / 2), chromeMat, WHEEL_CAP);
 for (const m of [tireMesh, rimMesh]) { m.frustumCulled = false; m.castShadow = true; m.count = 0; scene.add(m); }
 const geoCache = {};
@@ -49,7 +50,8 @@ function makeCar(type, col) {
   const T = CARS[type]; col = col ?? T.col ?? pick(CAR_COLS);
   const G0 = carGeos(type);
   const g = new THREE.Group();
-  const bodyMat = new THREE.MeshPhongMaterial({ color: col, specular: 0x777777, shininess: 70 });
+  const bodyMat = Q.phys ? new THREE.MeshPhysicalMaterial({ color: col, metalness: .45, roughness: .32, clearcoat: 1, clearcoatRoughness: .06, envMapIntensity: 1.2 })
+    : Q.pbr ? new THREE.MeshStandardMaterial({ color: col, metalness: .5, roughness: .26, envMapIntensity: 1.25 }) : new THREE.MeshPhongMaterial({ color: col, specular: 0x777777, shininess: 70 });
   const bodyGeo = G0.bg.clone(); const orig = bodyGeo.attributes.position.array.slice();
   const body = new THREE.Mesh(bodyGeo, bodyMat); body.castShadow = true; body.receiveShadow = true;
   const vis = new THREE.Group(); g.add(vis); vis.add(body);
@@ -62,12 +64,12 @@ function makeCar(type, col) {
   let lights = null;
   if (type === 'police' || type === 'swat') {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(1.1, .14, .3), plastic); bar.position.set(0, T.roof + .12, type === 'swat' ? 1 : -.2); vis.add(bar);
-    const r = new THREE.Mesh(new THREE.BoxGeometry(.45, .16, .32), new THREE.MeshBasicMaterial({ color: 0xff1744 })); r.position.set(-.3, T.roof + .14, bar.position.z); vis.add(r);
-    const b = new THREE.Mesh(new THREE.BoxGeometry(.45, .16, .32), new THREE.MeshBasicMaterial({ color: 0x2979ff })); b.position.set(.3, T.roof + .14, bar.position.z); vis.add(b);
+    const r = new THREE.Mesh(new THREE.BoxGeometry(.45, .16, .32), new THREE.MeshBasicMaterial({ color: new THREE.Color(2, .1, .15) })); r.position.set(-.3, T.roof + .14, bar.position.z); vis.add(r);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(.45, .16, .32), new THREE.MeshBasicMaterial({ color: new THREE.Color(.15, .4, 2.2) })); b.position.set(.3, T.roof + .14, bar.position.z); vis.add(b);
     lights = [r, b];
-    if (type === 'police') { const st = new THREE.Mesh(new THREE.BoxGeometry(T.W + .13, .3, 2.2), new THREE.MeshLambertMaterial({ color: 0x0d47a1 })); st.position.set(0, .62, -.1); vis.add(st); }
+    if (type === 'police') { const st = new THREE.Mesh(new THREE.BoxGeometry(T.W + .13, .3, 2.2), new STD({ color: 0x0d47a1 })); st.position.set(0, .62, -.1); vis.add(st); }
   }
-  if (type === 'taxi') { const s = new THREE.Mesh(new THREE.BoxGeometry(.7, .24, .3), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xfff59d, emissiveIntensity: .5 })); s.position.set(0, T.roof + .15, -.3); vis.add(s); const ch = new THREE.Mesh(new THREE.BoxGeometry(T.W + .13, .16, 3), new THREE.MeshLambertMaterial({ color: 0x111111 })); ch.position.set(0, .78, -.1); vis.add(ch); }
+  if (type === 'taxi') { const s = new THREE.Mesh(new THREE.BoxGeometry(.7, .24, .3), new STD({ color: 0xffffff, emissive: 0xfff59d, emissiveIntensity: .8 })); s.position.set(0, T.roof + .15, -.3); vis.add(s); const ch = new THREE.Mesh(new THREE.BoxGeometry(T.W + .13, .16, 3), new STD({ color: 0x111111 })); ch.position.set(0, .78, -.1); vis.add(ch); }
   if (type === 'gt' || type === 'sport') { const sp = new THREE.Mesh(new THREE.BoxGeometry(T.W - .1, .06, .45), plastic); sp.position.set(0, T.belt + .32, -T.L / 2 + .3); vis.add(sp); for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.06, .3, .1), plastic); p.position.set(s * .6, T.belt + .15, -T.L / 2 + .3); vis.add(p); } }
   if (type === 'gelik') { const sw = new THREE.Mesh(new THREE.BoxGeometry(.7, .7, .2), plastic); sw.position.set(0, 1.25, -T.L / 2 - .12); vis.add(sw); for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(.1, .14, .2), chromeMat); m.position.set(s * (T.W / 2 + .1), T.belt + .15, T.cf - .2); vis.add(m); } }
   if (!Q.shadow) { const bl = new THREE.Mesh(new THREE.PlaneGeometry(T.W + 1, T.L + 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })); bl.position.y = .04; g.add(bl); }
@@ -170,7 +172,7 @@ function impactFx(c, sp, px, pz, lx, lz, snd = 'crash') {
   if (sp > 11) detachBumper(c, lz > 0 ? 'f' : 'r', sp);
   if (sp > 8 && c.driver === 'player') { hype(Math.min(6, sp / 4), 'crash'); }
 }
-const burntGlass = new THREE.MeshLambertMaterial({ color: 0x0c0c0c, transparent: true, opacity: .4 });
+const burntGlass = new STD({ color: 0x0c0c0c, transparent: true, opacity: .4 });
 function dent(c, lx, lz, amt) {
   if (c.dentCd > 0 || amt < .02) return; c.dentCd = .12; amt = Math.min(amt, .35);
   const pos = c.bodyGeo.attributes.position, a = pos.array, o = c.orig;

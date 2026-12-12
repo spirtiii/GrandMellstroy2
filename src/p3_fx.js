@@ -1,0 +1,204 @@
+
+/* =================== AUDIO =================== */
+let AC = null, master = null, sfxBus = null;
+const loops = {};
+const music = new Audio('music.mp3'); music.loop = true; music.volume = .3;
+let noiseBuf = null;
+function noiseBuffer() { if (noiseBuf) return noiseBuf; const n = AC.sampleRate * 1; noiseBuf = AC.createBuffer(1, n, AC.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; return noiseBuf; }
+function mkLoop(name, kind, f, q = 1) {
+  const g = AC.createGain(); g.gain.value = 0; g.connect(master);
+  let src, filt = AC.createBiquadFilter(); filt.type = kind === 'noise' ? 'bandpass' : 'lowpass'; filt.frequency.value = f; filt.Q.value = q;
+  if (kind === 'noise') { src = AC.createBufferSource(); src.buffer = noiseBuffer(); src.loop = true; }
+  else { src = AC.createOscillator(); src.type = kind; src.frequency.value = f; filt.frequency.value = 900; }
+  src.connect(filt); filt.connect(g); src.start();
+  loops[name] = { g, src, filt };
+}
+function audioInit() {
+  if (AC) return; try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+  master = AC.createGain(); master.gain.value = .7; master.connect(AC.destination);
+  mkLoop('engine', 'sawtooth', 60); mkLoop('engine2', 'square', 30); mkLoop('siren', 'triangle', 700);
+  mkLoop('skid', 'noise', 1800, 3); mkLoop('rain', 'noise', 3000, .3); mkLoop('rotor', 'noise', 120, .8); mkLoop('wind', 'noise', 500, .5);
+}
+function setLoop(name, vol, freq) { const l = loops[name]; if (!l) return; l.g.gain.setTargetAtTime(vol, AC.currentTime, .05); if (freq !== undefined) { if (l.src.frequency) l.src.frequency.setTargetAtTime(freq, AC.currentTime, .05); else l.filt.frequency.setTargetAtTime(freq, AC.currentTime, .05); } }
+function sfx(type, vol = 1) {
+  if (!AC) return; const t = AC.currentTime; vol = clamp(vol, 0, 1.4); if (vol < .03) return;
+  const g = AC.createGain(); g.connect(master);
+  const noiseHit = (dur, f, q = 1, v = .8, type = 'bandpass') => { const s = AC.createBufferSource(); s.buffer = noiseBuffer(); const bp = AC.createBiquadFilter(); bp.type = type; bp.frequency.value = f; bp.Q.value = q; s.connect(bp); bp.connect(g); g.gain.setValueAtTime(v * vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.start(t, Math.random() * .3); s.stop(t + dur); };
+  const tone = (f1, f2, dur, type = 'square', v = .25, d = 0) => { const o = AC.createOscillator(); const gg = AC.createGain(); gg.connect(master); o.type = type; o.frequency.setValueAtTime(f1, t + d); o.frequency.exponentialRampToValueAtTime(f2, t + d + dur); o.connect(gg); gg.gain.setValueAtTime(0, t); gg.gain.setValueAtTime(v * vol, t + d); gg.gain.exponentialRampToValueAtTime(.001, t + d + dur); o.start(t + d); o.stop(t + d + dur); };
+  switch (type) {
+    case 'pistol': noiseHit(.22, 1200, .6, 1.1); tone(180, 60, .12, 'square', .2); break;
+    case 'smg': noiseHit(.1, 1700, .7, .9); tone(160, 70, .06, 'square', .12); break;
+    case 'shotgun': noiseHit(.45, 600, .4, 1.4); tone(120, 40, .25, 'sawtooth', .3); break;
+    case 'rpg': noiseHit(.6, 900, .5, .9, 'lowpass'); break;
+    case 'punch': noiseHit(.08, 300, 1, 1); break;
+    case 'bat': noiseHit(.1, 500, 2, 1.1); tone(200, 90, .1, 'triangle', .3); break;
+    case 'hit': noiseHit(.12, 500, 2, .7); break;
+    case 'ric': tone(2400, 1200, .12, 'sine', .08); break;
+    case 'crash': noiseHit(.5, 220, .5, 1.3); noiseHit(.25, 1600, 1, .5); break;
+    case 'metal': noiseHit(.2, 2500, 4, .5); tone(700, 500, .2, 'triangle', .1); break;
+    case 'glass': noiseHit(.4, 5000, 2, .7); tone(3200, 2600, .3, 'sine', .08); break;
+    case 'boom': noiseHit(1.6, 70, .3, 2); noiseHit(.5, 400, .5, .8); break;
+    case 'thud': noiseHit(.15, 120, 1, .9); break;
+    case 'cash': tone(900, 1800, .15, 'square', .14); tone(1300, 2400, .2, 'square', .1, .09); break;
+    case 'horn': tone(420, 410, .45, 'square', .18); tone(520, 510, .45, 'square', .12); break;
+    case 'jump': tone(300, 600, .15, 'triangle', .2); break;
+    case 'door': noiseHit(.25, 900, 3, .5); break;
+    case 'click': tone(1200, 800, .05, 'square', .08); break;
+    case 'ring': for (let i = 0; i < 3; i++) { tone(880, 880, .2, 'sine', .2, i * .45); tone(660, 660, .2, 'sine', .2, i * .45 + .22); } break;
+    case 'scream': tone(900 + Math.random() * 400, 450, .6, 'sawtooth', .07); break;
+    case 'star': tone(500, 1000, .3, 'triangle', .2); break;
+    case 'win': tone(523, 523, .15, 'triangle', .25); tone(659, 659, .15, 'triangle', .25, .15); tone(784, 1046, .4, 'triangle', .25, .3); break;
+    case 'donate': tone(1046, 1046, .12, 'sine', .25); tone(1568, 1568, .25, 'sine', .25, .12); break;
+    case 'pickup': tone(600, 1200, .18, 'triangle', .22); break;
+    case 'splash': noiseHit(.5, 2500, .4, .4, 'highpass'); break;
+  }
+}
+const volAt = (x, z) => clamp(1 - Math.hypot(x - P.x, z - P.z) / 70, 0, 1);
+
+/* =================== MATERIAL CACHE =================== */
+const matCache = new Map();
+const lam = c => { if (!matCache.has(c)) matCache.set(c, new THREE.MeshLambertMaterial({ color: c })); return matCache.get(c); };
+const basic = c => { const k = 'b' + c; if (!matCache.has(k)) matCache.set(k, new THREE.MeshBasicMaterial({ color: c })); return matCache.get(k); };
+
+/* =================== SOFT PARTICLES (one draw call per pool) =================== */
+class SoftPool {
+  constructor(n, tex, additive) {
+    this.n = n; this.i = 0; this.life = new Float32Array(n); this.max = new Float32Array(n); this.vel = new Float32Array(n * 3); this.grow = new Float32Array(n); this.s0 = new Float32Array(n); this.a0 = new Float32Array(n);
+    const g = new THREE.BufferGeometry();
+    this.pos = new Float32Array(n * 3).fill(-9999); this.col = new Float32Array(n * 3); this.al = new Float32Array(n); this.sz = new Float32Array(n);
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
+    g.setAttribute('alpha', new THREE.BufferAttribute(this.al, 1)); g.setAttribute('size', new THREE.BufferAttribute(this.sz, 1));
+    const m = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, scale: { value: innerHeight / 2 } }, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      vertexShader: 'attribute float alpha; attribute float size; attribute vec3 color; varying float vA; varying vec3 vC; uniform float scale; void main(){ vA=alpha; vC=color; vec4 mv=modelViewMatrix*vec4(position,1.); gl_PointSize = size*scale/ -mv.z; gl_Position=projectionMatrix*mv; }',
+      fragmentShader: 'uniform sampler2D map; varying float vA; varying vec3 vC; void main(){ vec4 t=texture2D(map, gl_PointCoord); gl_FragColor=vec4(vC*t.rgb, t.a*vA); if(gl_FragColor.a<.01) discard; }' });
+    this.pts = new THREE.Points(g, m); this.pts.frustumCulled = false; this.pts.renderOrder = 5; scene.add(this.pts);
+  }
+  emit(x, y, z, vx, vy, vz, col, size, life, alpha = 1, grow = 1) {
+    const i = this.i = (this.i + 1) % this.n;
+    this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z; this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
+    _c1.setHex(col); this.col[i * 3] = _c1.r; this.col[i * 3 + 1] = _c1.g; this.col[i * 3 + 2] = _c1.b;
+    this.life[i] = this.max[i] = life; this.s0[i] = size; this.sz[i] = size; this.a0[i] = alpha; this.al[i] = alpha; this.grow[i] = grow;
+  }
+  update(dt) {
+    for (let i = 0; i < this.n; i++) {
+      if (this.life[i] <= 0) continue; this.life[i] -= dt; const k = this.life[i] / this.max[i];
+      if (this.life[i] <= 0) { this.pos[i * 3 + 1] = -9999; this.al[i] = 0; continue; }
+      this.pos[i * 3] += this.vel[i * 3] * dt; this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt; this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
+      this.vel[i * 3] *= .97; this.vel[i * 3 + 2] *= .97;
+      this.sz[i] = this.s0[i] * (1 + (1 - k) * this.grow[i]); this.al[i] = this.a0[i] * Math.min(1, k * 2.5) * Math.min(1, (1 - k) * 12 + .3);
+    }
+    const a = this.pts.geometry.attributes; a.position.needsUpdate = a.alpha.needsUpdate = a.size.needsUpdate = a.color.needsUpdate = true;
+    this.pts.material.uniforms.scale.value = innerHeight * renderer.getPixelRatio() / 2 / Math.tan(camera.fov * Math.PI / 360) / 1.6;
+  }
+}
+const smokeP = new SoftPool(260, smokeTex, false), fireP = new SoftPool(220, glowTex, true);
+function smoke(x, y, z, col = 0x555555, size = 3, life = 1.6) { smokeP.emit(x + rand(-.4, .4), y, z + rand(-.4, .4), rand(-.4, .4), rand(1.5, 3), rand(-.4, .4), col, size, life, .55, 1.6); }
+function fire(x, y, z, size = 1.6) { fireP.emit(x + rand(-.5, .5), y, z + rand(-.5, .5), rand(-.3, .3), rand(2, 4), rand(-.3, .3), pick([0xff6f00, 0xffab00, 0xff3d00]), size, rand(.35, .7), .9, -.4); }
+function glowAt(x, y, z, col, size, life = .06) { fireP.emit(x, y, z, 0, 0, 0, col, size, life, 1, 0); }
+
+/* chunks: blood drops, debris, glass (instanced boxes) */
+const CH_N = 300, chunkMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), CH_N);
+chunkMesh.frustumCulled = false; chunkMesh.castShadow = false; scene.add(chunkMesh);
+const chunks = []; for (let i = 0; i < CH_N; i++) { chunks.push({ life: 0, p: V3(), v: V3(), r: V3(), w: V3(), s: 1, grav: 18 }); chunkMesh.setColorAt(i, _c1.setHex(0xffffff)); }
+let chI = 0; const _o = new THREE.Object3D();
+function chunk(x, y, z, vx, vy, vz, col, size = .12, life = 1, grav = 18) {
+  const c = chunks[chI]; const i = chI; chI = (chI + 1) % CH_N;
+  c.life = life; c.p.set(x, y, z); c.v.set(vx, vy, vz); c.r.set(rand(0, 6), rand(0, 6), rand(0, 6)); c.w.set(rand(-9, 9), rand(-9, 9), rand(-9, 9)); c.s = size; c.grav = grav;
+  chunkMesh.setColorAt(i, _c1.setHex(col)); chunkMesh.instanceColor.needsUpdate = true;
+}
+function updChunks(dt) {
+  for (let i = 0; i < CH_N; i++) {
+    const c = chunks[i];
+    if (c.life > 0) {
+      c.life -= dt; c.v.y -= c.grav * dt; c.p.addScaledVector(c.v, dt); c.r.addScaledVector(c.w, dt);
+      const gy = groundY(c.p.x, c.p.z) + c.s / 2; if (c.p.y < gy) { c.p.y = gy; c.v.multiplyScalar(.4); c.v.y = 0; c.w.multiplyScalar(.5); }
+      _o.position.copy(c.p); _o.rotation.set(c.r.x, c.r.y, c.r.z); _o.scale.setScalar(c.life > 0 ? c.s * Math.min(1, c.life * 3) : 0);
+    } else _o.scale.setScalar(0), _o.position.set(0, -999, 0);
+    _o.updateMatrix(); chunkMesh.setMatrixAt(i, _o.matrix);
+  }
+  chunkMesh.instanceMatrix.needsUpdate = true;
+}
+function blood(x, y, z, n = 10, dx = 0, dz = 0) { for (let i = 0; i < n; i++) chunk(x, y, z, rand(-2.5, 2.5) + dx * 3, rand(1, 4.5), rand(-2.5, 2.5) + dz * 3, pick([0xb71c1c, 0x8b0000, 0xd32f2f]), rand(.06, .14), rand(.5, 1)); }
+function sparks(x, y, z, n = 6) { for (let i = 0; i < n; i++) fireP.emit(x, y, z, rand(-5, 5), rand(1, 5), rand(-5, 5), pick([0xffeb3b, 0xffa000]), .35, .25, 1, -.5); }
+function glassBurst(x, y, z, n = 18) { for (let i = 0; i < n; i++) chunk(x + rand(-.6, .6), y + rand(-.3, .3), z + rand(-.6, .6), rand(-4, 4), rand(1, 4), rand(-4, 4), pick([0xbfe9ff, 0x9fd3f5, 0xe1f5fe]), rand(.05, .12), rand(.8, 1.6)); }
+function debris(x, y, z, col, n = 8, f = 6) { for (let i = 0; i < n; i++) chunk(x, y, z, rand(-f, f), rand(2, f * 1.5), rand(-f, f), col, rand(.12, .35), rand(1.2, 2.5)); }
+
+/* decals (instanced) */
+class DecalPool {
+  constructor(n, tex, opts = {}) {
+    this.n = n; this.i = 0;
+    const g = new THREE.PlaneGeometry(1, 1);
+    this.m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, ...opts }), n);
+    this.m.frustumCulled = false; this.m.receiveShadow = true; this.m.renderOrder = 2;
+    for (let i = 0; i < n; i++) { _o.position.set(0, -999, 0); _o.scale.setScalar(0); _o.updateMatrix(); this.m.setMatrixAt(i, _o.matrix); }
+    scene.add(this.m);
+  }
+  add(x, y, z, nx, ny, nz, s, rot = rand(0, 6)) {
+    _o.position.set(x + nx * .02, y + ny * .02, z + nz * .02); if (ny > .9) _o.rotation.set(-Math.PI / 2, 0, rot); else { _o.rotation.set(0, 0, 0); _o.lookAt(x + nx, y + ny, z + nz); _o.rotateZ(rot); } _o.scale.set(s, s, 1); _o.updateMatrix();
+    this.m.setMatrixAt(this.i, _o.matrix); this.m.instanceMatrix.needsUpdate = true; this.i = (this.i + 1) % this.n;
+  }
+}
+const bloodD = new DecalPool(50, bloodTex), holeD = new DecalPool(80, holeTex), scorchD = new DecalPool(20, scorchTex), skidD = new DecalPool(500, skidTex, { opacity: .8 });
+function bloodPool(x, z, s = 2) { bloodD.add(x, groundY(x, z) + .03, z, 0, 1, 0, s); }
+function skid(x, z, yaw) { _o.position.set(x, groundY(x, z) + .03, z); _o.rotation.set(-Math.PI / 2, 0, yaw); _o.scale.set(.28, .9, 1); _o.updateMatrix(); skidD.m.setMatrixAt(skidD.i, _o.matrix); skidD.m.instanceMatrix.needsUpdate = true; skidD.i = (skidD.i + 1) % skidD.n; }
+
+/* tracers & muzzle */
+const tracerGeo = new THREE.BufferGeometry(); const TRN = 40; const trPos = new Float32Array(TRN * 6).fill(0); tracerGeo.setAttribute('position', new THREE.BufferAttribute(trPos, 3));
+const tracerLines = new THREE.LineSegments(tracerGeo, new THREE.LineBasicMaterial({ color: 0xfff59d, transparent: true, opacity: .85 })); tracerLines.frustumCulled = false; scene.add(tracerLines);
+const trLife = new Float32Array(TRN); let trI = 0;
+function tracer(a, b) { const i = trI; trI = (trI + 1) % TRN; trPos.set([a.x, a.y, a.z, b.x, b.y, b.z], i * 6); trLife[i] = .06; tracerGeo.attributes.position.needsUpdate = true; glowAt(a.x, a.y, a.z, 0xffd54a, 1.1, .05); }
+function updTracers(dt) { let ch = false; for (let i = 0; i < TRN; i++) if (trLife[i] > 0) { trLife[i] -= dt; if (trLife[i] <= 0) { trPos.fill(0, i * 6, i * 6 + 6); ch = true; } } if (ch) tracerGeo.attributes.position.needsUpdate = true; }
+
+/* markers */
+function makeMarker(col = 0xffd54a, r = 1.6) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 2.4, 24, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .4, depthWrite: false, side: THREE.DoubleSide }));
+  const ar = new THREE.Mesh(new THREE.ConeGeometry(.5, .9, 4), basic(col)); ar.rotation.x = Math.PI; ar.position.y = 3.2; m.add(ar); m.userData.ar = ar;
+  scene.add(m); return m;
+}
+const doorMarkers = [];
+function initDoorMarkers() {
+  for (const d of doors) {
+    if (d.kind === 'none') continue;
+    const col = d.kind === 'shop' ? 0x29b6f6 : d.kind === 'mansion' ? 0xffd54a : 0x9ccc65;
+    const m = makeMarker(col, .8); m.scale.y = .4; m.position.set(d.x, groundY(d.x, d.z) + .5, d.z); d.marker = m; doorMarkers.push(m);
+  }
+}
+
+/* rain */
+const RAIN_N = Q.rain;
+const rainGeo = new THREE.BufferGeometry(); const rainPos = new Float32Array(RAIN_N * 6); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+const rainLines = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xaecbe0, transparent: true, opacity: .5 })); rainLines.frustumCulled = false; rainLines.visible = false; scene.add(rainLines);
+const rainV = new Float32Array(RAIN_N * 3);
+function updRain(dt, cx, cy, cz) {
+  rainLines.visible = TOD.rain > .05; if (!rainLines.visible) return;
+  rainLines.material.opacity = .45 * TOD.rain;
+  for (let i = 0; i < RAIN_N; i++) {
+    let x = rainPos[i * 6], y = rainPos[i * 6 + 1], z = rainPos[i * 6 + 2];
+    y -= 28 * dt; x += 2 * dt;
+    if (y < 0 || Math.abs(x - cx) > 30 || Math.abs(z - cz) > 30) { x = cx + rand(-30, 30); z = cz + rand(-30, 30); y = cy + rand(-5, 22); if (y < 0) y = rand(5, 20); }
+    rainPos[i * 6] = x; rainPos[i * 6 + 1] = y; rainPos[i * 6 + 2] = z; rainPos[i * 6 + 3] = x - .06; rainPos[i * 6 + 4] = y + .7; rainPos[i * 6 + 5] = z;
+  }
+  rainGeo.attributes.position.needsUpdate = true;
+}
+
+/* labels / bubbles / toasts */
+const labelsEl = $('#labels'); const bubbles = [];
+const _v = new THREE.Vector3();
+function bubble(obj, text, dur = 2.5, cls = 'bub', yoff = 2.5) {
+  const el = document.createElement('div'); el.className = cls; el.textContent = text; labelsEl.appendChild(el);
+  const b = { obj, el, t: dur, yoff }; bubbles.push(b); return b;
+}
+function updBubbles(dt) {
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i]; b.t -= dt;
+    if (b.t <= 0 || (b.obj.dead && b.el.className === 'tag') || b.obj.removed) { b.el.remove(); bubbles.splice(i, 1); continue; }
+    const p = b.obj.rd && b.obj.rd.on ? b.obj.rd.pts[0].p : null;
+    _v.set(p ? p.x : b.obj.x, (p ? p.y - 1.6 : (b.obj.y || 0)) + b.yoff, p ? p.z : b.obj.z).project(camera);
+    if (_v.z > 1 || Math.abs(_v.x) > 1.1 || Math.abs(_v.y) > 1.1 || Math.hypot(b.obj.x - camera.position.x, b.obj.z - camera.position.z) > 60) { b.el.style.display = 'none'; continue; }
+    b.el.style.display = ''; b.el.style.left = ((_v.x + 1) / 2 * innerWidth) + 'px'; b.el.style.top = ((1 - _v.y) / 2 * innerHeight) + 'px';
+  }
+}
+function toast(html, cls = '', dur = 3200) {
+  const el = document.createElement('div'); el.className = 'toast ' + cls; el.innerHTML = html; $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), dur); while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
+}

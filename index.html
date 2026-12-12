@@ -26,7 +26,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 #hp i{background:linear-gradient(90deg,#4caf50,#8bc34a)}#ar i{background:linear-gradient(90deg,#29b6f6,#81d4fa)}
 #money{font-family:Russo,Rubik;font-size:26px;color:#7CFC6A;text-shadow:0 2px 0 #000,0 0 6px #000}
 #stars{font-size:22px;letter-spacing:1px;text-shadow:0 2px 0 #000;margin-top:2px;min-height:26px}
-#stars .on{color:#ffd54a}#stars .off{color:#0000;-webkit-text-stroke:1px #fff6}
+#stars .on{color:#ffd54a}#stars .off{color:#ffffff33}
 #weap{margin-top:4px;display:inline-flex;align-items:center;gap:6px;background:#0008;border-radius:12px;padding:4px 10px;font-size:15px}
 #weap b{font-size:22px}
 #mission{position:absolute;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));max-width:56vw;text-align:center;background:#000a;border:2px solid #ffd54a55;border-radius:12px;padding:6px 12px;font-size:14px;display:none}
@@ -73,6 +73,18 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 #call .who{color:#7CFC6A;font-size:13px}
 #call .txt{font-size:13px;margin:3px 0 8px;line-height:1.3}
 #call button{font:inherit;border:0;border-radius:10px;padding:8px 18px;background:#7CFC6A;color:#062;font-size:15px}
+#live{position:absolute;left:calc(10px + env(safe-area-inset-left));top:calc(170px + env(safe-area-inset-top));background:#000a;border-radius:8px;padding:3px 8px;font-size:11px;display:flex;align-items:center;gap:5px;overflow:hidden;position:absolute}
+#live i{width:8px;height:8px;border-radius:50%;background:#ff1744;box-shadow:0 0 6px #ff1744;animation:blink 1s infinite}
+#live span{position:absolute;left:0;bottom:0;height:2px;background:linear-gradient(90deg,#ff1744,#ffd54a)}
+@keyframes blink{50%{opacity:.3}}
+#chat{position:absolute;left:calc(10px + env(safe-area-inset-left));top:calc(194px + env(safe-area-inset-top));width:min(30vw,230px);font-size:11px;line-height:1.25;display:flex;flex-direction:column;gap:2px}
+#chat .cm{background:#0007;border-radius:6px;padding:2px 6px;transition:opacity 1s;text-shadow:0 1px 1px #000;font-weight:500}
+#chat .cm.old{opacity:.35}#chat .cm.hot{background:#b71c1c99}#chat .cm.donate{background:#1b5e20cc}#chat .don{color:#b9f6ca;font-weight:700}
+#clock{position:absolute;right:calc(60px + env(safe-area-inset-right));top:calc(116px + env(safe-area-inset-top));font-size:13px;background:#0008;border-radius:8px;padding:3px 8px}
+#speedo{display:none;position:absolute;right:calc(110px + env(safe-area-inset-right));bottom:calc(160px + env(safe-area-inset-bottom));background:#000a;border-radius:12px;padding:4px 10px;font-size:12px;text-align:center;min-width:80px}
+#speedo b{font-family:Russo,Rubik;font-size:26px;display:block;line-height:1}
+#speedo i{display:block;height:4px;background:#7CFC6A;border-radius:2px;margin-top:3px}
+#bJob{width:54px;height:54px;right:calc(196px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));display:none;background:#f9a825aa}
 #rot{display:none}
 @media (orientation:portrait) and (max-width:700px){#rotHint{display:block!important}}
 #rotHint{display:none;position:absolute;bottom:calc(150px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);color:#fff8;font-size:12px}
@@ -87,6 +99,10 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
   <div class="tr"><div id="money">₽0</div><div id="stars"></div><div id="weap"><b>👊</b><span>Кулаки</span></div></div>
   <div id="mission"><small>МИССИЯ</small><span></span></div>
   <div id="toasts"></div>
+  <div id="live"></div>
+  <div id="chat"></div>
+  <div id="clock"></div>
+  <div id="speedo"></div>
   <div id="labels"></div>
   <div id="cross"></div>
 </div>
@@ -98,6 +114,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
   <div class="btn" id="bWep"><b>🔄</b>ПУШКА</div>
   <div class="btn" id="bHorn"><b>📯</b>БИБИ</div>
   <div class="btn" id="bPause">⏸</div>
+  <div class="btn" id="bJob"><b>🚕</b>РАБОТА</div>
   <div id="rotHint">Поверни телефон боком — так удобнее 📱↔</div>
 </div>
 <div id="flash"></div>
@@ -113,6 +130,6 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 </div>
 <div class="scr" id="dead"><h1>ПОТРАЧЕНО</h1><p id="deadTxt"></p></div>
 <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
-<script type="module" src="game.js?v=1"></script>
+<script type="module" src="game.js?v=2"></script>
 </body>
 </html>

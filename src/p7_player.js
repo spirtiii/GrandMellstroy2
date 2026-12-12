@@ -1,0 +1,132 @@
+
+/* =================== STATE =================== */
+const WEAPONS = {
+  fist: { name: 'Кулаки', icon: '👊', dmg: 22, range: 1.9, rate: .38, melee: true },
+  bat: { name: 'Бита', icon: '🏏', dmg: 45, range: 2.3, rate: .6, melee: true, price: 300 },
+  pistol: { name: 'Пистолет', icon: '🔫', dmg: 34, range: 45, rate: .3, snd: 'pistol', price: 500, ammoPrice: 100, ammoPack: 36 },
+  uzi: { name: 'Узи', icon: '💥', dmg: 17, range: 38, rate: .085, snd: 'smg', price: 2500, ammoPrice: 300, ammoPack: 120 },
+  shotgun: { name: 'Дробовик', icon: '🧨', dmg: 20, pellets: 7, range: 22, rate: .85, snd: 'shotgun', price: 4000, ammoPrice: 250, ammoPack: 24 },
+  rpg: { name: 'РПГ', icon: '🚀', dmg: 200, range: 80, rate: 1.4, snd: 'rpg', price: 9000, ammoPrice: 900, ammoPack: 4, rocket: true },
+};
+const OUTFITS = [
+  { id: 'gucci', name: 'Классика (чёрная)', shirt: 0x1c1c24, pants: 0x1c1c24, stripes: 0xff7043, price: 0 },
+  { id: 'white', name: 'Белый костюм', shirt: 0xf5f5f5, pants: 0xf5f5f5, stripes: 0xd4af37, price: 300 },
+  { id: 'red', name: 'Красный адидас', shirt: 0xc62828, pants: 0x111111, stripes: 0xffffff, price: 300 },
+  { id: 'gold', name: 'Золотой на стрим', shirt: 0xd4af37, pants: 0x3e2723, stripes: 0x111111, price: 1500 },
+  { id: 'pink', name: 'Розовый «для Ники»', shirt: 0xf48fb1, pants: 0xf48fb1, stripes: 0xffffff, price: 700 },
+  { id: 'camo', name: 'Камуфляж', shirt: 0x556b2f, pants: 0x4b5320, stripes: 0x222222, price: 900 },
+];
+const DEF_SAVE = { money: 300, hp: 100, armor: 0, weapons: { fist: 1 }, ammo: { pistol: 0, uzi: 0, shotgun: 0, rpg: 0 }, cur: 'fist', story: 0, cars: [], outfit: 'gucci', stash: {}, day: 0, wanted: 0, energy: 0, tod: 10 / 24, subs: 1200, stats: { kills: 0, crashes: 0, donates: 0, taxi: 0 } };
+let S = JSON.parse(JSON.stringify(DEF_SAVE));
+try { const s = JSON.parse(localStorage.getItem('gm2save') || 'null'); if (s) { S = Object.assign(S, s); S.ammo = Object.assign({ pistol: 0, uzi: 0, shotgun: 0, rpg: 0 }, s.ammo); S.stats = Object.assign(DEF_SAVE.stats, s.stats || {}); } S.wanted = 0; S.cars = [...new Set(S.cars)]; } catch (e) { }
+TOD.t = S.tod || TOD.t;
+function save() { S.tod = TOD.t; try { localStorage.setItem('gm2save', JSON.stringify(S)); } catch (e) { } }
+
+/* =================== PLAYER =================== */
+const P = { x: 0, z: 0, y: 0, vy: 0, yaw: 0, speed: 0, car: null, inside: null, dead: false, kind: 'player', aimT: 0, fireCd: 0, downT: 0, h: null, air: false };
+function buildPlayerModel() {
+  const o = OUTFITS.find(o => o.id === S.outfit) || OUTFITS[0];
+  if (P.h) removeHuman(P.h);
+  P.h = makeHuman({ skin: 0xf1c8a0, hair: 0x4e342e, shirt: o.shirt, pants: o.pants, stripes: o.stripes, shoe: 0xf5f5f5 });
+  P.h.root.position.set(P.x, P.y, P.z);
+}
+function knockPlayer(vx, vy, vz) {
+  if (P.car || P.inside || P.dead) return;
+  startRagdoll(P.h, vx, vy, vz, rand(-2, 2)); P.downT = 2.4; sfx('thud', .8);
+}
+
+/* =================== INPUT =================== */
+const input = { mx: 0, mz: 0, fire: false, jump: false, act: false, keys: {} };
+let camYaw = Math.PI, camPitch = .26, camDragT = 0, camDist = 0;
+const joyEl = $('#joy'), joyKnob = joyEl.firstElementChild;
+let joyId = null, joyO = { x: 0, y: 0 }, lookId = null, lookLast = null;
+const isBtn = e => e.target.closest && e.target.closest('.btn,#menu,#call,.scr');
+addEventListener('pointerdown', e => {
+  if (isBtn(e) || !playing) return;
+  if (e.pointerType === 'mouse') { if (!document.pointerLockElement && !TEST) canvas.requestPointerLock?.(); else if (document.pointerLockElement) input.fire = true; return; }
+  if (e.clientX < innerWidth * .45 && joyId === null) {
+    joyId = e.pointerId; joyO = { x: e.clientX, y: e.clientY };
+    joyEl.style.display = 'block'; joyEl.style.left = (e.clientX - 60) + 'px'; joyEl.style.top = (e.clientY - 60) + 'px';
+  } else if (lookId === null) { lookId = e.pointerId; lookLast = { x: e.clientX, y: e.clientY }; }
+});
+addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse' && document.pointerLockElement) { camYaw -= e.movementX * .0042; camPitch = clamp(camPitch + e.movementY * .003, -.35, 1.1); camDragT = 1.5; return; }
+  if (e.pointerId === joyId) {
+    let dx = e.clientX - joyO.x, dy = e.clientY - joyO.y; const d = Math.hypot(dx, dy), m = 50;
+    if (d > m) { dx = dx / d * m; dy = dy / d * m; }
+    input.mx = dx / m; input.mz = dy / m; joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
+  } else if (e.pointerId === lookId) {
+    camYaw -= (e.clientX - lookLast.x) * .0075; camPitch = clamp(camPitch + (e.clientY - lookLast.y) * .005, -.35, 1.1);
+    lookLast = { x: e.clientX, y: e.clientY }; camDragT = 1.5;
+  }
+});
+const endPtr = e => {
+  if (e.pointerType === 'mouse') input.fire = false;
+  if (e.pointerId === joyId) { joyId = null; input.mx = input.mz = 0; joyEl.style.display = 'none'; joyKnob.style.transform = ''; }
+  if (e.pointerId === lookId) lookId = null;
+};
+addEventListener('pointerup', endPtr); addEventListener('pointercancel', endPtr);
+function holdBtn(id, on, off) { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('on'); on(); }); const f = () => { b.classList.remove('on'); off && off(); }; b.addEventListener('pointerup', f); b.addEventListener('pointerleave', f); b.addEventListener('pointercancel', f); }
+let hornT = 0;
+holdBtn('#bFire', () => input.fire = true, () => input.fire = false);
+holdBtn('#bJump', () => input.jump = true);
+holdBtn('#bAct', () => input.act = true);
+holdBtn('#bWep', () => cycleWeapon());
+holdBtn('#bHorn', () => { sfx('horn'); hornT = .6; });
+holdBtn('#bPause', () => openPause());
+holdBtn('#bJob', () => jobButton());
+addEventListener('keydown', e => {
+  input.keys[e.code] = true;
+  if (e.code === 'Space') input.jump = true;
+  if (e.code === 'KeyE' || e.code === 'KeyF' || e.code === 'Enter') input.act = true;
+  if (e.code === 'KeyQ') cycleWeapon();
+  if (e.code === 'KeyH') { sfx('horn'); hornT = .6; }
+  if (e.code === 'KeyJ') input.fire = true;
+  if (e.code === 'KeyT') jobButton();
+  if (e.code === 'Escape' || e.code === 'KeyP') openPause();
+});
+addEventListener('keyup', e => { input.keys[e.code] = false; if (e.code === 'KeyJ') input.fire = false; });
+function readMove() {
+  let mx = input.mx, mz = input.mz; const k = input.keys;
+  if (k.KeyW || k.ArrowUp) mz = -1; if (k.KeyS || k.ArrowDown) mz = 1; if (k.KeyA || k.ArrowLeft) mx = -1; if (k.KeyD || k.ArrowRight) mx = 1;
+  return { mx, mz };
+}
+function cycleWeapon() {
+  const own = Object.keys(WEAPONS).filter(w => S.weapons[w]);
+  S.cur = own[(own.indexOf(S.cur) + 1) % own.length]; sfx('click'); updHud();
+}
+
+/* =================== PLAYER ON FOOT =================== */
+function updPlayerFoot(dt) {
+  const h = P.h;
+  if (P.downT > 0 || (h.rd && h.rd.on)) { // ragdolled
+    P.downT -= dt; stepRagdoll(h, dt); const pv = h.rd.pts[3].p; P.x = pv.x; P.z = pv.z; P.y = groundY(P.x, P.z);
+    if (P.downT <= 0 && (h.rd.rest > .2 || P.downT < -2.5)) { h.rd = null; h.anim.mode = 'getup'; h.anim.t = 0; P.getupT = .7; P.downT = 0; P.yaw = camYaw; }
+    else if (P.downT <= 0) { h.root.position.set(P.x, P.y, P.z); return; }
+    h.root.position.set(P.x, P.y, P.z); return;
+  }
+  const { mx, mz } = readMove();
+  const mag = Math.min(1, Math.hypot(mx, mz));
+  let sp = (S.energy > 0 ? 9.8 : 7.4) * mag; if (mag < .55) sp = mag * 3.2;
+  if (P.getupT > 0) { P.getupT -= dt; sp = 0; if (P.getupT <= 0) h.anim.mode = 'idle'; }
+  if (sp > .1) {
+    const a = camYaw - Math.atan2(mx, -mz);
+    P.x += Math.sin(a) * sp * dt; P.z += Math.cos(a) * sp * dt;
+    if (P.aimT <= 0) P.yaw += angDiff(P.yaw, a) * Math.min(1, dt * 12);
+  }
+  P.speed = sp;
+  const gy = P.inside ? 0 : groundY(P.x, P.z);
+  if (input.jump && !P.air && P.getupT <= 0) { P.vy = 7.5; P.air = true; sfx('jump', .5); }
+  input.jump = false;
+  P.vy -= 22 * dt; P.y += P.vy * dt;
+  if (P.y <= gy) { if (P.air && P.vy < -14) { hurtPlayer((-P.vy - 14) * 4); } P.y = gy; P.vy = 0; P.air = false; }
+  else if (P.y > gy + .35 && !P.air) P.air = true;
+  if (!P.air && P.y > gy) P.y = gy;
+  collideCircle(P, .38, P.y + .5);
+  for (const c of cars) { if (Math.abs(c.y - P.y) > 1.8) continue; const [lx, lz] = toLocal(c, P.x, P.z); const hw = c.T.W / 2 + .38, hl = c.T.L / 2 + .38; if (Math.abs(lx) < hw && Math.abs(lz) < hl) { if (hw - Math.abs(lx) < hl - Math.abs(lz)) { const [wx, wz] = toWorld(c, Math.sign(lx) * hw, lz); P.x = wx; P.z = wz; } else { const [wx, wz] = toWorld(c, lx, Math.sign(lz) * hl); P.x = wx; P.z = wz; } } }
+  if (!P.inside) { P.x = clamp(P.x, -LIMIT, LIMIT); P.z = clamp(P.z, -LIMIT, LIMIT); footVsProps(); }
+  P.aimT -= dt;
+  const A = h.anim; A.speed = P.air ? 0 : sp; A.mode = P.air ? 'air' : P.getupT > 0 ? 'getup' : 'idle'; A.weapon = S.cur; A.aim = P.aimT > 0 ? 1 : 0; A.pitch = clamp(-(camPitch - .26) * .8, -.6, .6);
+  animate(h, dt);
+  h.root.position.set(P.x, P.y, P.z); h.root.rotation.y = P.yaw; h.visible = true; h.carMat = null;
+}

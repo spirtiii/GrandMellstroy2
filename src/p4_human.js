@@ -1,0 +1,216 @@
+
+/* =================== HUMANS: instanced rig + procedural animation + verlet ragdoll =================== */
+const humans = [];
+const BODY_CAP = 2400, HEAD_CAP = 140;
+const bodyMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), BODY_CAP);
+const faceTex = canvasTex(64, 64, (g) => {
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#fff'; g.fillRect(14, 22, 12, 9); g.fillRect(38, 22, 12, 9);
+  g.fillStyle = '#2b1d14'; g.fillRect(18, 23, 6, 7); g.fillRect(42, 23, 6, 7);
+  g.fillStyle = '#5a3d2b'; g.fillRect(12, 16, 16, 3); g.fillRect(36, 16, 16, 3);
+  g.fillStyle = '#d9a089'; g.fillRect(29, 30, 6, 10);
+  g.fillStyle = '#8a3b33'; g.fillRect(22, 46, 20, 4);
+}, false);
+const headMats = [0, 1, 2, 3, 4, 5].map(i => i === 4 ? new THREE.MeshLambertMaterial({ map: faceTex }) : new THREE.MeshLambertMaterial({ color: 0xffffff }));
+const headMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), headMats, HEAD_CAP);
+for (const m of [bodyMesh, headMesh]) { m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.count = 0; m.setColorAt(0, new THREE.Color()); scene.add(m); }
+
+const SKINS = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0xf5d0b0];
+const SHIRTS = [0xe53935, 0x1e88e5, 0x43a047, 0xfdd835, 0x8e24aa, 0xff7043, 0x546e7a, 0xf5f5f5, 0x212121, 0x00acc1, 0xec407a, 0x795548, 0x9ccc65];
+const PANTS = [0x263238, 0x1a237e, 0x4e342e, 0x37474f, 0x212121, 0x5d4037, 0x3949ab];
+const HAIRS = [0x3e2723, 0x212121, 0x795548, 0xfdd835, 0x5d4037, 0xbdbdbd, 0xbf360c];
+const SHOES = [0x212121, 0xf5f5f5, 0x4e342e, 0x263238];
+
+function makeHuman(o = {}) {
+  const col = { skin: o.skin ?? pick(SKINS), shirt: o.shirt ?? pick(SHIRTS), pants: o.pants ?? pick(PANTS), hair: o.hair ?? pick(HAIRS), shoe: o.shoe ?? pick(SHOES), cap: o.cap, stripe: o.stripes, sleeve: o.sleeve ?? o.shirt };
+  if (col.sleeve === undefined) col.sleeve = col.shirt;
+  const root = new THREE.Object3D();
+  const B = {};
+  const bone = (name, parent, x, y, z) => { const b = new THREE.Object3D(); b.position.set(x, y, z); (parent || root).add(b); B[name] = b; return b; };
+  bone('hips', null, 0, .98, 0); bone('spine', B.hips, 0, .1, 0); bone('neck', B.spine, 0, .52, 0); bone('head', B.neck, 0, .06, 0);
+  bone('shL', B.spine, -.28, .46, 0); bone('elL', B.shL, 0, -.31, 0); bone('shR', B.spine, .28, .46, 0); bone('elR', B.shR, 0, -.31, 0);
+  bone('thL', B.hips, -.11, -.04, 0); bone('knL', B.thL, 0, -.45, 0); bone('thR', B.hips, .11, -.04, 0); bone('knR', B.thR, 0, -.45, 0);
+  const parts = [];
+  const part = (name, b, size, off, c, seg, head = false) => { const m = new THREE.Matrix4().compose(V3(...off), new THREE.Quaternion(), V3(...size)); parts.push({ name, b: B[b], m, c: new THREE.Color(c), size, off, seg, head }); };
+  part('pelvis', 'hips', [.36, .22, .22], [0, 0, 0], col.pants, 'pelvis');
+  part('chest', 'spine', [.46, .52, .25], [0, .26, 0], col.shirt, 'chest');
+  part('neck', 'neck', [.12, .1, .12], [0, 0, 0], col.skin, 'neck');
+  part('head', 'head', [.3, .32, .3], [0, .16, .01], col.skin, 'head', true);
+  part('hair', 'head', [.32, .1, .32], [0, .33, -.01], col.hair, 'hair');
+  part('hairB', 'head', [.32, .18, .06], [0, .22, -.14], col.hair, 'hairB');
+  for (const s of ['L', 'R']) {
+    const x = s === 'L' ? -1 : 1;
+    part('ua' + s, 'sh' + s, [.14, .32, .15], [0, -.15, 0], col.sleeve, 'ua' + s);
+    part('fa' + s, 'el' + s, [.12, .29, .13], [0, -.14, 0], col.sleeve, 'fa' + s);
+    part('hand' + s, 'el' + s, [.1, .11, .11], [0, -.33, 0], col.skin, 'hand' + s);
+    part('th' + s, 'th' + s, [.17, .45, .19], [0, -.22, 0], col.pants, 'th' + s);
+    part('sh' + s, 'kn' + s, [.15, .43, .16], [0, -.21, 0], col.pants, 'sh' + s);
+    part('shoe' + s, 'kn' + s, [.16, .1, .28], [0, -.46, .05], col.shoe, 'shoe' + s);
+    if (col.stripe) part('st' + s, 'sh' + s, [.02, .31, .08], [x * .075, -.15, 0], col.stripe, 'ua' + s);
+  }
+  if (col.stripe) { part('zip', 'spine', [.05, .5, .02], [0, .26, .13], col.stripe, 'chest'); part('collar', 'spine', [.4, .06, .26], [0, .53, 0], col.stripe, 'chest'); }
+  if (col.cap) { part('cap', 'head', [.34, .1, .34], [0, .36, 0], col.cap, 'hair'); part('visor', 'head', [.3, .03, .16], [0, .32, .22], col.cap, 'hair'); }
+  if (o.vest) part('vest', 'spine', [.5, .4, .29], [0, .3, 0], o.vest, 'chest');
+  part('gun', 'elR', [.07, .13, .4], [0, -.36, .14], 0x1b1b1b, 'handR');
+  part('phone', 'elR', [.06, .14, .02], [.02, -.38, .06], 0x111111, 'handR');
+  const h = { root, B, parts, col, anim: { mode: 'idle', speed: 0, ph: Math.random() * 6, t: 0, aim: 0, punch: 0, weapon: null, flinch: 0 }, rd: null, visible: true, gunOn: false, phoneOn: false, scale: o.scale || 1, carMat: null };
+  root.scale.setScalar(h.scale);
+  humans.push(h); return h;
+}
+function removeHuman(h) { const i = humans.indexOf(h); if (i >= 0) humans.splice(i, 1); }
+
+/* ---------- procedural animation ---------- */
+function animate(h, dt) {
+  const a = h.anim, B = h.B; a.t += dt;
+  const sp = a.speed; a.ph += dt * (sp < .1 ? 0 : 2.4 + sp * .9);
+  for (const k in B) B[k].rotation.set(0, 0, 0);
+  B.hips.position.y = .98;
+  const run = clamp((sp - 2.5) / 4, 0, 1), walk = clamp(sp / 2, 0, 1);
+  const ph = a.ph, s = Math.sin(ph), c = Math.cos(ph);
+  const mode = a.mode;
+  if (mode === 'sit') {
+    B.thL.rotation.x = B.thR.rotation.x = -1.45; B.knL.rotation.x = B.knR.rotation.x = 1.4; B.hips.position.y = .55;
+    B.shL.rotation.x = B.shR.rotation.x = -1.15; B.elL.rotation.x = B.elR.rotation.x = -.35; B.shL.rotation.z = -.15; B.shR.rotation.z = .15;
+    B.spine.rotation.x = -.08; if (a.steer) { B.shL.rotation.x -= a.steer * .2; B.shR.rotation.x += a.steer * .2; B.head.rotation.y = -a.steer * .2; }
+    if (a.aim > 0) { B.shR.rotation.x = -Math.PI / 2; B.shR.rotation.z = -.3; B.elR.rotation.x = 0; B.spine.rotation.y = -.3; }
+  } else if (mode === 'cower') {
+    B.hips.position.y = .5; B.thL.rotation.x = B.thR.rotation.x = -1.6; B.knL.rotation.x = B.knR.rotation.x = 2.2; B.spine.rotation.x = .5;
+    B.shL.rotation.x = B.shR.rotation.x = -2.6; B.elL.rotation.x = B.elR.rotation.x = -2.1; B.shL.rotation.z = -.5; B.shR.rotation.z = .5; B.head.rotation.x = .4;
+    B.hips.position.y += Math.sin(a.t * 30) * .01;
+  } else if (mode === 'getup') {
+    const k = clamp(a.t / .7, 0, 1);
+    B.hips.position.y = lerp(.45, .98, k); B.thL.rotation.x = B.thR.rotation.x = lerp(-1.5, 0, k); B.knL.rotation.x = B.knR.rotation.x = lerp(2, 0, k); B.spine.rotation.x = lerp(.8, 0, k);
+    B.shL.rotation.x = B.shR.rotation.x = lerp(-.5, 0, k);
+  } else if (mode === 'air') {
+    B.thL.rotation.x = -.7; B.thR.rotation.x = -.15; B.knL.rotation.x = 1.1; B.knR.rotation.x = .5; B.shL.rotation.z = -1; B.shR.rotation.z = 1; B.shL.rotation.x = B.shR.rotation.x = -.5; B.elL.rotation.x = B.elR.rotation.x = -.6;
+  } else {
+    // locomotion
+    const A = lerp(.45, .85, run) * walk;
+    B.thL.rotation.x = -s * A; B.thR.rotation.x = s * A;
+    B.knL.rotation.x = walk * (lerp(.15, .35, run) + Math.max(0, Math.sin(ph + 1.9)) * lerp(.5, 1.4, run));
+    B.knR.rotation.x = walk * (lerp(.15, .35, run) + Math.max(0, Math.sin(ph + 1.9 + Math.PI)) * lerp(.5, 1.4, run));
+    B.shL.rotation.x = s * A * .9; B.shR.rotation.x = -s * A * .9;
+    B.elL.rotation.x = B.elR.rotation.x = -lerp(.15, 1.4, run) * walk - .1;
+    B.spine.rotation.x = run * .22; B.spine.rotation.y = s * .12 * walk;
+    B.hips.position.y = .98 - walk * .02 + Math.abs(c) * .06 * walk - run * .05;
+    B.shL.rotation.z = -.06; B.shR.rotation.z = .06;
+    if (sp < .1) { const br = Math.sin(a.t * 2.2); B.spine.rotation.x = br * .015; B.shL.rotation.z = -.08 - br * .01; B.shR.rotation.z = .08 + br * .01; B.head.rotation.y = Math.sin(a.t * .5) * .25; }
+    if (mode === 'panic') { B.shL.rotation.x = -2.7 + s * .3; B.shR.rotation.x = -2.7 - s * .3; B.elL.rotation.x = B.elR.rotation.x = -.7; B.shL.rotation.z = -.3; B.shR.rotation.z = .3; }
+    if (mode === 'phone') { B.shR.rotation.x = -.5; B.shR.rotation.z = .35; B.elR.rotation.x = -2.5; B.head.rotation.y = .3; B.head.rotation.z = .15; }
+  }
+  // upper body overlays
+  if (mode !== 'sit' && mode !== 'cower' && mode !== 'getup') {
+    const w = a.weapon;
+    if (a.aim > 0 && w && w !== 'fist' && w !== 'bat') {
+      const two = w !== 'pistol';
+      B.shR.rotation.x = -Math.PI / 2 - a.pitch; B.elR.rotation.x = 0; B.shR.rotation.z = two ? -.15 : 0;
+      if (two) { B.shL.rotation.x = -1.35 - a.pitch; B.shL.rotation.z = .55; B.elL.rotation.x = -.5; B.spine.rotation.y = -.25; B.head.rotation.y = .2; }
+      if (w === 'rpg') { B.shR.rotation.x = -1.2; B.elR.rotation.x = -1.6; B.shR.rotation.z = -.2; B.shL.rotation.x = -1.3; }
+      if (a.recoil > 0) B.shR.rotation.x -= a.recoil * .5;
+    }
+    if (a.punch > 0) {
+      const k = Math.sin((1 - a.punch / .28) * Math.PI);
+      if (w === 'bat') { B.shR.rotation.x = -1.6; B.shR.rotation.y = 0; B.spine.rotation.y = lerp(1.1, -1.0, 1 - a.punch / .28); B.elR.rotation.x = -.3; B.shL.rotation.x = -1.2; B.shL.rotation.z = .6; }
+      else { const R = a.punchSide ? B.shL : B.shR, E = a.punchSide ? B.elL : B.elR; R.rotation.x = -Math.PI / 2 * k - .2; E.rotation.x = -(1 - k) * 1.2; B.spine.rotation.y = (a.punchSide ? -.35 : .35) * k; }
+    }
+    if (a.flinch > 0) { B.spine.rotation.x -= a.flinch * .6; B.head.rotation.x -= a.flinch * .4; }
+  }
+  a.punch = Math.max(0, a.punch - dt); a.flinch = Math.max(0, a.flinch - dt * 3); a.recoil = Math.max(0, (a.recoil || 0) - dt * 8);
+  h.gunOn = a.weapon && a.weapon !== 'fist' && (a.aim > 0 || a.weapon === 'bat'); h.phoneOn = mode === 'phone';
+}
+
+/* ---------- ragdoll ---------- */
+const RD_STICKS = [[0, 1], [1, 2], [2, 3], [1, 4], [1, 7], [4, 5], [5, 6], [7, 8], [8, 9], [3, 10], [3, 13], [10, 11], [11, 12], [13, 14], [14, 15],
+  [4, 7], [10, 13], [4, 10], [7, 13], [4, 13], [7, 10], [0, 4], [0, 7], [1, 3], [2, 4], [2, 7], [2, 10], [2, 13]];
+const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _vA = V3(), _vB = V3(), _vX = V3(), _vY = V3(), _vZ = V3(), _sc = V3();
+function jointPos(b, x = 0, y = 0, z = 0) { return V3(x, y, z).applyMatrix4(b.matrixWorld); }
+function startRagdoll(h, vx = 0, vy = 0, vz = 0, spin = 0) {
+  const B = h.B; h.root.updateMatrixWorld(true);
+  const ps = [jointPos(B.head, 0, .16, 0), jointPos(B.neck), jointPos(B.spine, 0, .25, 0), jointPos(B.hips),
+    jointPos(B.shL), jointPos(B.elL), jointPos(B.elL, 0, -.33, 0), jointPos(B.shR), jointPos(B.elR), jointPos(B.elR, 0, -.33, 0),
+    jointPos(B.thL), jointPos(B.knL), jointPos(B.knL, 0, -.45, 0), jointPos(B.thR), jointPos(B.knR), jointPos(B.knR, 0, -.45, 0)];
+  const dt = 1 / 60;
+  const pts = ps.map((p, i) => { const r = V3(p.x - ps[3].x, 0, p.z - ps[3].z); const sx = -r.z * spin, sz = r.x * spin; return { p, o: V3(p.x - (vx + sx) * dt * (1 + rand(-.1, .1)), p.y - vy * dt * (1 + (i < 3 ? .2 : 0)), p.z - (vz + sz) * dt) }; });
+  const len = RD_STICKS.map(([a, b]) => pts[a].p.distanceTo(pts[b].p));
+  h.rd = { on: true, pts, len, t: 0, rest: 0 };
+}
+function rdImpulse(h, vx, vy, vz, idx = null) { if (!h.rd) return; const dt = 1 / 60; for (let i = 0; i < h.rd.pts.length; i++) { if (idx !== null && i !== idx) continue; const q = h.rd.pts[i]; q.o.x -= vx * dt; q.o.y -= vy * dt; q.o.z -= vz * dt; } }
+const _tmpC = { x: 0, z: 0 };
+function stepRagdoll(h, dt) {
+  const rd = h.rd; rd.t += dt; const n = 2, d = dt / n;
+  let mv = 0;
+  for (let s = 0; s < n; s++) {
+    for (const q of rd.pts) {
+      const vx = (q.p.x - q.o.x) * .992, vy = (q.p.y - q.o.y) * .992, vz = (q.p.z - q.o.z) * .992;
+      q.o.copy(q.p); q.p.x += vx; q.p.y += vy - 20 * d * d; q.p.z += vz; mv += Math.abs(vx) + Math.abs(vy) + Math.abs(vz);
+    }
+    for (let it = 0; it < 5; it++) {
+      for (let k = 0; k < RD_STICKS.length; k++) {
+        const [a, b] = RD_STICKS[k], A = rd.pts[a].p, Bp = rd.pts[b].p;
+        const dx = Bp.x - A.x, dy = Bp.y - A.y, dz = Bp.z - A.z, dd = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-4, diff = (dd - rd.len[k]) / dd * .5;
+        A.x += dx * diff; A.y += dy * diff; A.z += dz * diff; Bp.x -= dx * diff; Bp.y -= dy * diff; Bp.z -= dz * diff;
+      }
+      for (const q of rd.pts) {
+        const gy = groundY(q.p.x, q.p.z) + .07;
+        if (q.p.y < gy) { q.p.y = gy; q.o.x = lerp(q.o.x, q.p.x, .35); q.o.z = lerp(q.o.z, q.p.z, .35); if (q.o.y < q.p.y) q.o.y = q.p.y + (q.o.y - q.p.y) * -.2; }
+        _tmpC.x = q.p.x; _tmpC.z = q.p.z; if (collideCircle(_tmpC, .12, q.p.y)) { q.o.x = q.p.x = _tmpC.x; q.o.z = q.p.z = _tmpC.z; }
+      }
+    }
+  }
+  rd.rest = mv < .02 * rd.pts.length ? rd.rest + dt : 0;
+}
+// basis matrix for a part between joints
+function segMatrix(out, a, b, side, size, along = 0) {
+  _vY.subVectors(a, b); const L = _vY.length() || 1; _vY.multiplyScalar(1 / L);
+  _vX.copy(side).addScaledVector(_vY, -side.dot(_vY)); if (_vX.lengthSq() < 1e-6) _vX.set(1, 0, 0); _vX.normalize();
+  _vZ.crossVectors(_vX, _vY);
+  out.makeBasis(_vX, _vY, _vZ);
+  _vA.addVectors(a, b).multiplyScalar(.5).addScaledVector(_vY, along);
+  out.scale(_sc.set(size[0], size[1], size[2])); out.setPosition(_vA);
+  return out;
+}
+const RD_SEG = { // part seg -> [a,b, alongOffset]
+  pelvis: [2, 3, -.1], chest: [1, 3, .05], neck: [0, 1, -.1], head: [0, 1, .14], hair: [0, 1, .32], hairB: [0, 1, .2],
+  uaL: [4, 5, 0], faL: [5, 6, 0], handL: [6, 5, .17], uaR: [7, 8, 0], faR: [8, 9, 0], handR: [9, 8, .17],
+  thL: [10, 11, 0], shL: [11, 12, 0], shoeL: [12, 11, .22], thR: [13, 14, 0], shR: [14, 15, 0], shoeR: [15, 14, .22],
+};
+const _side = V3(), _tmpM = new THREE.Matrix4();
+
+/* ---------- write instances ---------- */
+const _hm = new THREE.Matrix4();
+function renderHumans() {
+  let bi = 0, hi = 0;
+  const cx = camera.position.x, cz = camera.position.z;
+  for (const h of humans) {
+    if (!h.visible) continue;
+    const px = h.rd && h.rd.on ? h.rd.pts[3].p.x : h.root.position.x, pz = h.rd && h.rd.on ? h.rd.pts[3].p.z : h.root.position.z;
+    if (!h.carMat && Math.abs(px - cx) + Math.abs(pz - cz) > 170) continue;
+    if (h.rd && h.rd.on) {
+      const pts = h.rd.pts; _side.subVectors(pts[7].p, pts[4].p).add(_vB.subVectors(pts[13].p, pts[10].p));
+      for (const pt of h.parts) {
+        if ((pt.name === 'gun') || pt.name === 'phone') continue;
+        const sg = RD_SEG[pt.seg]; if (!sg) continue;
+        if (pt.name.startsWith('st')) continue;
+        segMatrix(_hm, pts[sg[0]].p, pts[sg[1]].p, _side, pt.size, sg[2]);
+        if (pt.name === 'pelvis') _hm.setPosition(_vA.addVectors(pts[10].p, pts[13].p).multiplyScalar(.5).lerp(pts[3].p, .5));
+        if (pt.head) { if (hi < HEAD_CAP) { headMesh.setMatrixAt(hi, _hm); headMesh.setColorAt(hi, pt.c); hi++; } }
+        else if (bi < BODY_CAP) { bodyMesh.setMatrixAt(bi, _hm); bodyMesh.setColorAt(bi, pt.c); bi++; }
+      }
+      continue;
+    }
+    if (h.carMat) { h.root.matrixAutoUpdate = false; h.root.matrix.copy(h.carMat); h.root.matrixWorldNeedsUpdate = true; }
+    else h.root.matrixAutoUpdate = true;
+    h.root.updateMatrixWorld(true);
+    for (const pt of h.parts) {
+      if (pt.name === 'gun' && !h.gunOn) continue; if (pt.name === 'phone' && !h.phoneOn) continue;
+      _hm.multiplyMatrices(pt.b.matrixWorld, pt.m);
+      if (pt.name === 'gun' && h.anim.weapon) { const w = h.anim.weapon; const sc = w === 'bat' ? [.07, .07, 1.0] : w === 'shotgun' ? [.08, .12, .9] : w === 'uzi' ? [.08, .2, .42] : w === 'rpg' ? [.16, .16, 1.2] : [.07, .13, .32]; _tmpM.makeScale(sc[0] / .07, sc[1] / .13, sc[2] / .4); _hm.multiply(_tmpM); }
+      if (pt.head) { if (hi < HEAD_CAP) { headMesh.setMatrixAt(hi, _hm); headMesh.setColorAt(hi, pt.c); hi++; } }
+      else if (bi < BODY_CAP) { bodyMesh.setMatrixAt(bi, _hm); bodyMesh.setColorAt(bi, pt.c); bi++; }
+    }
+  }
+  bodyMesh.count = bi; headMesh.count = hi;
+  bodyMesh.instanceMatrix.needsUpdate = headMesh.instanceMatrix.needsUpdate = true;
+  if (bodyMesh.instanceColor) bodyMesh.instanceColor.needsUpdate = true; if (headMesh.instanceColor) headMesh.instanceColor.needsUpdate = true;
+}
+function setHumanColor(h, name, hex) { for (const p of h.parts) if (p.name === name) p.c.setHex(hex); }

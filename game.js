@@ -37,7 +37,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !Q.post && QUAL !=
 renderer.setPixelRatio(Math.min(devicePixelRatio, Q.pr));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-if (Q.shadow) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
+if (Q.shadow) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = !isMobile; }
+let shadowEvery = isMobile ? 2 : 1, shadowFrame = 0; // v10.1: phones redraw the shadow map every 2nd frame
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xbfe3ff, 80, 240);
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 600);
@@ -1639,12 +1640,17 @@ function carPhysics(c, dt) {
     if (wOff && Math.abs(vF) > 3 && Math.random() < dt * 25) { const i = c.wheelOff.findIndex(v => v); const [wx, wz] = toWorld(c, ...c.wheelsL[i]); sparks(wx, c.y + .1, wz, 2); if (c === P.car) setLoop('skid', .4); }
     if (c.hand && Math.abs(vF) > 6) c.w += -c.steer * dt * 2.2;
     c.vx = fx * vF + rx * vR; c.vz = fz * vF + rz * vR;
-    if (slip > 17 && !c.hand && Math.random() < dt * (slip - 16) * .3 && T.mass < 4000) { startTumble(c, 0, 4, 0, 2, -Math.sign(vR) * slip * .45); return; }
+    if (slip > 21 && !c.hand && c === P.car && Math.random() < dt * (slip - 20) * .2 && T.mass < 4000) { startTumble(c, 0, 4, 0, 2, -Math.sign(vR) * slip * .45); return; }
     c.skid = (slip > 2.6 || (c.hand && Math.abs(vF) > 6) || (c.brake && Math.abs(vF) > 10) || (thr > .8 && vF < 6 && vF > -1 && T.acc > 12)) && !c.dead;
     // ground follow / launch
     const ny = gnd;
     if (ny < c.y - .25) { c.ground = false; } // drove off a ramp
-    else { const vyG = (ny - c.y) / dt; c.vy = clamp(vyG, -3, 30); c.y = ny; }
+    else {
+      // v10.1: only a ramp may give the car upward speed; a curb step is just eased in (it used to launch cars)
+      const onRamp = ramps.length && (rampY(c.x, c.z) > .05 || c.y > .3);
+      if (onRamp) { c.vy = clamp((ny - c.y) / dt, -3, 30); c.y = ny; }
+      else { c.vy = 0; c.y = Math.abs(ny - c.y) < .3 ? lerp(c.y, ny, Math.min(1, dt * 18)) : ny; }
+    }
     c.pitch = lerp(c.pitch, clamp(-aF * .009, -.085, .085) + (c.wheelOff[0] + c.wheelOff[1] - c.wheelOff[2] - c.wheelOff[3]) * .07 + (ramps.length ? -(groundY(c.x + fx * 1.5, c.z + fz * 1.5) - groundY(c.x - fx * 1.5, c.z - fz * 1.5)) / 3 : 0), Math.min(1, dt * 8));
     c.roll = lerp(c.roll, clamp(vR * .03 + c.w * vF * .005, -.15, .15) + sideBad * .09, Math.min(1, dt * 6));
   } else {
@@ -1807,7 +1813,7 @@ function startTumble(c, ix, iy, iz, spinAxisLocal = 2, spin = 4) {
 function tumbleStep(c, dt) {
   const T = c.T, hw = T.W / 2, hl = T.L / 2;
   c.tumT = (c.tumT || 0) + dt;
-  if (c.tumT > 7) { c.vx *= .9; c.vz *= .9; c.av.multiplyScalar(.85); if (c.tumT > 8.5) c.restT = 1; }
+  if (c.tumT > 4) { c.vx *= .9; c.vz *= .9; c.av.multiplyScalar(.85); if (c.tumT > 5.5) c.restT = 1; }
   c.vy -= 22 * dt; c.x += c.vx * dt; c.z += c.vz * dt; c.cy += c.vy * dt;
   const al = c.av.length(); if (al > 1e-4) { _tq.setFromAxisAngle(_tv.copy(c.av).multiplyScalar(1 / al), al * dt); c.q.premultiply(_tq); c.q.normalize(); }
   // contacts with 8 corners of the body box (centre of rotation at com)
@@ -1831,7 +1837,7 @@ function tumbleStep(c, dt) {
   _tv.set(0, 0, 1).applyQuaternion(c.q); if (Math.abs(_tv.y) < .95) c.yaw = Math.atan2(_tv.x, _tv.z);
   c.w = c.av.y; c.y = c.cy;
   carVsWorld(c);
-  if ((hit && Math.hypot(c.vx, c.vy, c.vz) < 1.6 && al < 1.4) || c.tumT > 8.5) {
+  if ((hit && Math.hypot(c.vx, c.vy, c.vz) < 1.6 && al < 1.4) || c.tumT > 5.5) {
     c.restT += dt;
     if (c.restT > .5) {
       _tup.set(0, 1, 0).applyQuaternion(c.q);
@@ -1867,7 +1873,7 @@ function carVsCar(a, b) {
         const sp = -vn;
         const [alx, alz] = toLocal(A, px, pz);
         impactFx(A, sp * B.mass / tm * 1.6, px, pz, alx, alz); impactFx(B, sp * A.mass / tm * 1.6, px, pz, qx, qz);
-        if (sp > 15 && nlx !== 0 && B.mass < A.mass * 1.6 && Math.random() < (sp - 14) / 12) startTumble(B, -nx * 2, 3 + sp * .12, -nz * 2, 2, -nlx * sp * .32);
+        if (sp > 19 && nlx !== 0 && B.mass < A.mass * 1.6 && (A.driver === 'player' || B.driver === 'player' || A.ai?.mode === 'chase') && Math.random() < (sp - 18) / 16) startTumble(B, -nx * 2, 3 + sp * .12, -nz * 2, 2, -nlx * sp * .32);
         if (sp > 4) { const pl = A.driver === 'player' || B.driver === 'player'; if (pl) { A.lastHitBy = B.lastHitBy = 'player'; const other = A.driver === 'player' ? B : A; carRammed(other, sp); } }
         if (A.ai && A.ai.mode === 'lane') A.ai.bumped = 1.5; if (B.ai && B.ai.mode === 'lane') B.ai.bumped = 1.5;
       }
@@ -3304,7 +3310,7 @@ function openPause() {
   pzEl.innerHTML = `<div class="pw"><div class="ph"><h3>ПАУЗА</h3>
     <div class="mis"><i>${done ? 'Сюжет пройден' : `Миссия ${S.story + 1} из ${MISSIONS.length}`}</i>${done ? 'С Новым годом, Кривозаводск! 🎆' : m.t}<div class="bar"><u style="width:${Math.round(S.story / MISSIONS.length * 100)}%"></u></div></div>
     <div class="stat"><div class="st"><i>Деньги</i><b>₽ ${fmt(S.money)}</b></div><div class="st"><i>Подписчики</i><b>👥 ${fmt(S.subs)}</b></div><div class="st"><i>Здоровье</i><b>❤ ${Math.round(S.hp)}</b></div><div class="st"><i>Розыск</i><b>${'★'.repeat(S.wanted) || '—'}</b></div></div>
-    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v9.0</div></div>
+    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v10.1</div></div>
     <div class="tiles">${tiles.map(([k, ic, name, sub], i) => `<button class="t ${k === 'go' ? 'go' : ''}" data-i="${i}"><em>${ic}</em><span>${name}${sub && k !== 'go' ? `<br><small>${sub}</small>` : ''}</span></button>`).join('')}</div></div>`;
   pzEl.style.display = 'block';
   pzEl.querySelectorAll('.t').forEach(b => b.addEventListener('pointerup', e => { e.stopPropagation(); sfx('click'); const t = tiles[+b.dataset.i]; t[4](); if (pzEl.style.display === 'block' && !['go', 'map', 'ach', 'job', 'save'].includes(t[0])) openPause(); }));
@@ -3459,6 +3465,7 @@ mapBase.width = mapBase.height = MB;
   for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) { const sp = special[bx + ',' + bz]; g.fillStyle = sp && sp.startsWith('park') ? '#6fae55' : gangZone(blockMin(bx), blockMin(bz)) ? '#a98f8f' : '#9e9a92'; g.fillRect(tx(blockMin(bx)), tx(blockMin(bz)), BLK * MS, BLK * MS); }
   g.fillStyle = '#d5cfc2'; for (const b of colliders) if (b.h > 2 && Math.abs(b.minx) < LIMIT && b.maxx - b.minx < 80 && b.maxx - b.minx > 2) g.fillRect(tx(b.minx), tx(b.minz), (b.maxx - b.minx) * MS, (b.maxz - b.minz) * MS);
 }
+let mapT = 0;
 function drawMap() {
   const W = mapC.width, sc = P.car ? 1.5 : 2.2, R = W / 2;
   mg.save(); mg.clearRect(0, 0, W, W); mg.beginPath(); mg.arc(R, R, R, 0, 7); mg.clip();
@@ -3524,6 +3531,10 @@ function updCamera(dt) {
   const dist = inCar ? 7.5 + P.car.T.L * .4 + sp * .06 : P.inside ? 4 : (P.aimT > 0 && S.cur !== 'fist' ? 4.2 : 5.2);
   if (inCar && camDragT <= 0) camPitch = lerp(camPitch, .2, dt * 1.5);
   const pitch = camPitch;
+  // v10.1 phones: while running, the camera slowly swings in behind Мелстрой (no need to swipe all the time)
+  if (!inCar && isMobile && !document.pointerLockElement && camDragT <= 0 && !P.auto && P.aimT <= 0 && P.speed > 2 && P.downT <= 0) {
+    const df = angDiff(camYaw, P.yaw); if (Math.abs(df) < 2.3) camYaw += df * Math.min(1, dt * 1.1 * Math.min(1, P.speed / 6));
+  }
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
   const side = !inCar && P.aimT > 0 ? .6 : 0; tx += -Math.cos(camYaw) * side * -1 * 0 + Math.cos(camYaw) * side * -1; tz += Math.sin(camYaw) * side;
   let d = dist;
@@ -3548,7 +3559,8 @@ function updCamera(dt) {
   camTgt.set(tx + fx * 2, ty + .1 - (pitch - .26) * 1.2, tz + fz * 2);
   camera.lookAt(camTgt);
   if (P.drunkT > 0) { const k = Math.min(1, P.drunkT / 10); camera.rotateZ(Math.sin(GT.t * 1.1) * .09 * k); camera.position.y += Math.sin(GT.t * .8) * .25 * k; if (P.car) P.car.steer += Math.sin(GT.t * 1.3) * .25 * k; P.drunkT -= P.car ? dt : 0; }
-  const fov = 62 + (inCar ? clamp(sp - 15, 0, 40) * .25 + (P.boost ? 8 : 0) : 0); if (Math.abs(camera.fov - fov) > .1) { camera.fov = lerp(camera.fov, fov, dt * 3); camera.updateProjectionMatrix(); }
+  const baseFov = camera.aspect > 1.8 ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(31)) * 1.78 / camera.aspect)) : 62; // wide phones: same horizontal view, no fish-eye
+  const fov = baseFov + (inCar ? clamp(sp - 15, 0, 40) * .25 + (P.boost ? 8 : 0) : 0); if (Math.abs(camera.fov - fov) > .1) { camera.fov = lerp(camera.fov, fov, dt * 3); camera.updateProjectionMatrix(); }
 }
 
 /* =================== DEATH =================== */
@@ -3626,9 +3638,10 @@ function renderFrame(dt) {
   updLights(); updBubbles(dt); updChunks(dt); smokeP.update(dt); fireP.update(dt); updTracers(dt); updRain(dt, camera.position.x, camera.position.y, camera.position.z);
   collectGlows(); garlandGlows(); flushGlow(); flushWheels(); flushTracks(); updSnowfall(); flushSnow(dt);
   renderHumans();
-  if (playing) { drawMap(); updMiniHud(); }
+  if (playing) { mapT -= dt; if (mapT <= 0) { mapT = isMobile ? .05 : 0; drawMap(); } updMiniHud(); }
   SH.time.value = GT.t; updEnv(dt); updPost(); updHeadlight();
   if (waterMat.normalMap) { waterMat.normalMap.offset.x = GT.t * .03; waterMat.normalMap.offset.y = GT.t * .02; }
+  if (Q.shadow && !renderer.shadowMap.autoUpdate) { if (++shadowFrame >= shadowEvery) { shadowFrame = 0; renderer.shadowMap.needsUpdate = true; } }
   if (composer) composer.render(dt); else renderer.render(scene, camera);
 }
 function frame(now) {
@@ -3643,7 +3656,14 @@ let curPR = renderer.getPixelRatio(), slowS = 0, fastS = 0;
 function adaptQuality() {
   if (!playing || paused || document.hidden) return;
   if (FPS < 30) { slowS++; fastS = 0; } else if (FPS > 55) { fastS++; slowS = 0; } else { slowS = Math.max(0, slowS - 1); fastS = 0; }
-  if (slowS >= 4) { slowS = 0; if (curPR > .8) { curPR = Math.max(.75, curPR - .15); setPR(); } else if (bloomPass && bloomPass.enabled) { bloomPass.enabled = false; } }
+  // v10.1: cheap things go first, the resolution last (a blurry picture is the worst trade on a phone)
+  if (slowS >= 4) {
+    slowS = 0;
+    if (bloomPass && bloomPass.enabled) bloomPass.enabled = false;
+    else if (Q.shadow && shadowEvery < 3) { shadowEvery = 3; renderer.shadowMap.autoUpdate = false; if (sun.shadow.mapSize.x > 512) { sun.shadow.mapSize.set(512, 512); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } }
+    else if (curPR > 1) { curPR = Math.max(1, curPR - .15); setPR(); }
+    else if (curPR > .85) { curPR = .85; setPR(); }
+  }
   if (fastS >= 8 && curPR < Math.min(devicePixelRatio, Q.pr)) { fastS = 0; curPR = Math.min(Q.pr, curPR + .1); setPR(); }
 }
 function setPR() { renderer.setPixelRatio(curPR); if (composer) composer.setPixelRatio(curPR); resize(); }
@@ -5349,7 +5369,7 @@ const STREETS_Z = ['пр. Стримеров', 'ул. Советская', 'ул
 const ATL = { cols: 4, rows: 16, cells: [], idx: {} };
 function atlasCell(key) { return ATL.idx[key]; }
 function buildSignAtlas() {
-  const S2 = QUAL === 'low' ? .5 : 1, W = 2048 * S2, H = 2048 * S2, cw = W / ATL.cols, ch = H / ATL.rows;
+  const S2 = QUAL === 'low' || isMobile ? .5 : 1, W = 2048 * S2, H = 2048 * S2, cw = W / ATL.cols, ch = H / ATL.rows;
   const list = [];
   SHOPK.forEach((k, i) => list.push(['shop' + i, k.sign, k.bg, k.fg, 'sign']));
   DECOR.forEach((k, i) => list.push(['dec' + i, k[0], k[1], k[2], 'sign']));
@@ -5509,4 +5529,4 @@ $('#tSet').onclick = () => titleSettings();
   let ti = 0; const tipEl = $('#tTip'); setInterval(() => { if ($('#title').style.display === 'none') return; ti = (ti + 1) % TIPS.length; tipEl.textContent = TIPS[ti]; }, 4500);
   $('#tSave').textContent = S.story > 0 ? `Сохранение: миссия ${Math.min(S.story + 1, MISSIONS.length)}/${MISSIONS.length} · ₽ ${fmt(S.money)}` : 'Новая игра'; }
 $('#reset').onclick = () => { if (confirm('Стереть сохранение и начать заново?')) { localStorage.removeItem('gm2save'); location.reload(); } };
-window.__gm = { camBlocked, setCamYaw: v => { camYaw = v; }, SHOPFAC, citySigns, skyline, doorAnim: () => doorAnim, critters, STOPS, mini, startMinibus, ACHS, offerBribe, scene, RACE, startRace, nearRaceStart, garageMenu, setNeon, ROADWORK, job2, startCourier, startJanitor, hitPanels, dent, EV: { evCrash, evFight, evCopChase, evBabki, evDrunkSanta }, SCENES, get amb() { return amb; }, cycleWeapon, GPS, openBigMap, closeBigMap, GARAGE, makeCar, groundY, unflipCar, startTumble, get camera() { return camera; }, P, S, cars, chars, props, doors, POI, TOD, step, renderFrame, enterCar, exitCar, enterInterior, leaveInterior, spawnChar, spawnTraffic, addWanted, input, explosion, knockPlayer, humans, get FPS() { return FPS; }, get mission() { return RT.run; }, runMission, CS, RT, MISSIONS, get kidHits() { return kidHits; }, set kidHits(v) { kidHits = v; }, get heli() { return heli; }, setCam(y, p) { camYaw = y; camPitch = p; }, render() { for (let i = 0; i < 40; i++) updCamera(.05); renderFrame(0); }, get playing() { return playing; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; } };
+window.__gm = { ramps, camBlocked, setCamYaw: v => { camYaw = v; }, SHOPFAC, citySigns, skyline, doorAnim: () => doorAnim, critters, STOPS, mini, startMinibus, ACHS, offerBribe, scene, RACE, startRace, nearRaceStart, garageMenu, setNeon, ROADWORK, job2, startCourier, startJanitor, hitPanels, dent, EV: { evCrash, evFight, evCopChase, evBabki, evDrunkSanta }, SCENES, get amb() { return amb; }, cycleWeapon, GPS, openBigMap, closeBigMap, GARAGE, makeCar, groundY, unflipCar, startTumble, get camera() { return camera; }, P, S, cars, chars, props, doors, POI, TOD, step, renderFrame, enterCar, exitCar, enterInterior, leaveInterior, spawnChar, spawnTraffic, addWanted, input, explosion, knockPlayer, humans, get FPS() { return FPS; }, get mission() { return RT.run; }, runMission, CS, RT, MISSIONS, get kidHits() { return kidHits; }, set kidHits(v) { kidHits = v; }, get heli() { return heli; }, setCam(y, p) { camYaw = y; camPitch = p; }, render() { for (let i = 0; i < 40; i++) updCamera(.05); renderFrame(0); }, get playing() { return playing; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; } };

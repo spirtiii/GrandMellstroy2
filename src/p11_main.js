@@ -53,6 +53,7 @@ mapBase.width = mapBase.height = MB;
   for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) { const sp = special[bx + ',' + bz]; g.fillStyle = sp && sp.startsWith('park') ? '#6fae55' : gangZone(blockMin(bx), blockMin(bz)) ? '#a98f8f' : '#9e9a92'; g.fillRect(tx(blockMin(bx)), tx(blockMin(bz)), BLK * MS, BLK * MS); }
   g.fillStyle = '#d5cfc2'; for (const b of colliders) if (b.h > 2 && Math.abs(b.minx) < LIMIT && b.maxx - b.minx < 80 && b.maxx - b.minx > 2) g.fillRect(tx(b.minx), tx(b.minz), (b.maxx - b.minx) * MS, (b.maxz - b.minz) * MS);
 }
+let mapT = 0;
 function drawMap() {
   const W = mapC.width, sc = P.car ? 1.5 : 2.2, R = W / 2;
   mg.save(); mg.clearRect(0, 0, W, W); mg.beginPath(); mg.arc(R, R, R, 0, 7); mg.clip();
@@ -118,6 +119,10 @@ function updCamera(dt) {
   const dist = inCar ? 7.5 + P.car.T.L * .4 + sp * .06 : P.inside ? 4 : (P.aimT > 0 && S.cur !== 'fist' ? 4.2 : 5.2);
   if (inCar && camDragT <= 0) camPitch = lerp(camPitch, .2, dt * 1.5);
   const pitch = camPitch;
+  // v10.1 phones: while running, the camera slowly swings in behind Мелстрой (no need to swipe all the time)
+  if (!inCar && isMobile && !document.pointerLockElement && camDragT <= 0 && !P.auto && P.aimT <= 0 && P.speed > 2 && P.downT <= 0) {
+    const df = angDiff(camYaw, P.yaw); if (Math.abs(df) < 2.3) camYaw += df * Math.min(1, dt * 1.1 * Math.min(1, P.speed / 6));
+  }
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
   const side = !inCar && P.aimT > 0 ? .6 : 0; tx += -Math.cos(camYaw) * side * -1 * 0 + Math.cos(camYaw) * side * -1; tz += Math.sin(camYaw) * side;
   let d = dist;
@@ -142,7 +147,8 @@ function updCamera(dt) {
   camTgt.set(tx + fx * 2, ty + .1 - (pitch - .26) * 1.2, tz + fz * 2);
   camera.lookAt(camTgt);
   if (P.drunkT > 0) { const k = Math.min(1, P.drunkT / 10); camera.rotateZ(Math.sin(GT.t * 1.1) * .09 * k); camera.position.y += Math.sin(GT.t * .8) * .25 * k; if (P.car) P.car.steer += Math.sin(GT.t * 1.3) * .25 * k; P.drunkT -= P.car ? dt : 0; }
-  const fov = 62 + (inCar ? clamp(sp - 15, 0, 40) * .25 + (P.boost ? 8 : 0) : 0); if (Math.abs(camera.fov - fov) > .1) { camera.fov = lerp(camera.fov, fov, dt * 3); camera.updateProjectionMatrix(); }
+  const baseFov = camera.aspect > 1.8 ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(31)) * 1.78 / camera.aspect)) : 62; // wide phones: same horizontal view, no fish-eye
+  const fov = baseFov + (inCar ? clamp(sp - 15, 0, 40) * .25 + (P.boost ? 8 : 0) : 0); if (Math.abs(camera.fov - fov) > .1) { camera.fov = lerp(camera.fov, fov, dt * 3); camera.updateProjectionMatrix(); }
 }
 
 /* =================== DEATH =================== */
@@ -220,9 +226,10 @@ function renderFrame(dt) {
   updLights(); updBubbles(dt); updChunks(dt); smokeP.update(dt); fireP.update(dt); updTracers(dt); updRain(dt, camera.position.x, camera.position.y, camera.position.z);
   collectGlows(); garlandGlows(); flushGlow(); flushWheels(); flushTracks(); updSnowfall(); flushSnow(dt);
   renderHumans();
-  if (playing) { drawMap(); updMiniHud(); }
+  if (playing) { mapT -= dt; if (mapT <= 0) { mapT = isMobile ? .05 : 0; drawMap(); } updMiniHud(); }
   SH.time.value = GT.t; updEnv(dt); updPost(); updHeadlight();
   if (waterMat.normalMap) { waterMat.normalMap.offset.x = GT.t * .03; waterMat.normalMap.offset.y = GT.t * .02; }
+  if (Q.shadow && !renderer.shadowMap.autoUpdate) { if (++shadowFrame >= shadowEvery) { shadowFrame = 0; renderer.shadowMap.needsUpdate = true; } }
   if (composer) composer.render(dt); else renderer.render(scene, camera);
 }
 function frame(now) {
@@ -237,7 +244,14 @@ let curPR = renderer.getPixelRatio(), slowS = 0, fastS = 0;
 function adaptQuality() {
   if (!playing || paused || document.hidden) return;
   if (FPS < 30) { slowS++; fastS = 0; } else if (FPS > 55) { fastS++; slowS = 0; } else { slowS = Math.max(0, slowS - 1); fastS = 0; }
-  if (slowS >= 4) { slowS = 0; if (curPR > .8) { curPR = Math.max(.75, curPR - .15); setPR(); } else if (bloomPass && bloomPass.enabled) { bloomPass.enabled = false; } }
+  // v10.1: cheap things go first, the resolution last (a blurry picture is the worst trade on a phone)
+  if (slowS >= 4) {
+    slowS = 0;
+    if (bloomPass && bloomPass.enabled) bloomPass.enabled = false;
+    else if (Q.shadow && shadowEvery < 3) { shadowEvery = 3; renderer.shadowMap.autoUpdate = false; if (sun.shadow.mapSize.x > 512) { sun.shadow.mapSize.set(512, 512); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } }
+    else if (curPR > 1) { curPR = Math.max(1, curPR - .15); setPR(); }
+    else if (curPR > .85) { curPR = .85; setPR(); }
+  }
   if (fastS >= 8 && curPR < Math.min(devicePixelRatio, Q.pr)) { fastS = 0; curPR = Math.min(Q.pr, curPR + .1); setPR(); }
 }
 function setPR() { renderer.setPixelRatio(curPR); if (composer) composer.setPixelRatio(curPR); resize(); }

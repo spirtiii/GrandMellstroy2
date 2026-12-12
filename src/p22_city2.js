@@ -16,7 +16,7 @@ const STREETS_Z = ['пр. Стримеров', 'ул. Советская', 'ул
 const ATL = { cols: 4, rows: 16, cells: [], idx: {} };
 function atlasCell(key) { return ATL.idx[key]; }
 function buildSignAtlas() {
-  const S2 = QUAL === 'low' ? .5 : 1, W = 2048 * S2, H = 2048 * S2, cw = W / ATL.cols, ch = H / ATL.rows;
+  const S2 = QUAL === 'low' || isMobile ? .5 : 1, W = 2048 * S2, H = 2048 * S2, cw = W / ATL.cols, ch = H / ATL.rows;
   const list = [];
   SHOPK.forEach((k, i) => list.push(['shop' + i, k.sign, k.bg, k.fg, 'sign']));
   DECOR.forEach((k, i) => list.push(['dec' + i, k[0], k[1], k[2], 'sign']));

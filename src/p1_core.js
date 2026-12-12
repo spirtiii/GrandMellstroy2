@@ -37,7 +37,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !Q.post && QUAL !=
 renderer.setPixelRatio(Math.min(devicePixelRatio, Q.pr));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-if (Q.shadow) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
+if (Q.shadow) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = !isMobile; }
+let shadowEvery = isMobile ? 2 : 1, shadowFrame = 0; // v10.1: phones redraw the shadow map every 2nd frame
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xbfe3ff, 80, 240);
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 600);

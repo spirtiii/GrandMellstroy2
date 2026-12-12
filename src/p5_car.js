@@ -246,12 +246,17 @@ function carPhysics(c, dt) {
     if (wOff && Math.abs(vF) > 3 && Math.random() < dt * 25) { const i = c.wheelOff.findIndex(v => v); const [wx, wz] = toWorld(c, ...c.wheelsL[i]); sparks(wx, c.y + .1, wz, 2); if (c === P.car) setLoop('skid', .4); }
     if (c.hand && Math.abs(vF) > 6) c.w += -c.steer * dt * 2.2;
     c.vx = fx * vF + rx * vR; c.vz = fz * vF + rz * vR;
-    if (slip > 17 && !c.hand && Math.random() < dt * (slip - 16) * .3 && T.mass < 4000) { startTumble(c, 0, 4, 0, 2, -Math.sign(vR) * slip * .45); return; }
+    if (slip > 21 && !c.hand && c === P.car && Math.random() < dt * (slip - 20) * .2 && T.mass < 4000) { startTumble(c, 0, 4, 0, 2, -Math.sign(vR) * slip * .45); return; }
     c.skid = (slip > 2.6 || (c.hand && Math.abs(vF) > 6) || (c.brake && Math.abs(vF) > 10) || (thr > .8 && vF < 6 && vF > -1 && T.acc > 12)) && !c.dead;
     // ground follow / launch
     const ny = gnd;
     if (ny < c.y - .25) { c.ground = false; } // drove off a ramp
-    else { const vyG = (ny - c.y) / dt; c.vy = clamp(vyG, -3, 30); c.y = ny; }
+    else {
+      // v10.1: only a ramp may give the car upward speed; a curb step is just eased in (it used to launch cars)
+      const onRamp = ramps.length && (rampY(c.x, c.z) > .05 || c.y > .3);
+      if (onRamp) { c.vy = clamp((ny - c.y) / dt, -3, 30); c.y = ny; }
+      else { c.vy = 0; c.y = Math.abs(ny - c.y) < .3 ? lerp(c.y, ny, Math.min(1, dt * 18)) : ny; }
+    }
     c.pitch = lerp(c.pitch, clamp(-aF * .009, -.085, .085) + (c.wheelOff[0] + c.wheelOff[1] - c.wheelOff[2] - c.wheelOff[3]) * .07 + (ramps.length ? -(groundY(c.x + fx * 1.5, c.z + fz * 1.5) - groundY(c.x - fx * 1.5, c.z - fz * 1.5)) / 3 : 0), Math.min(1, dt * 8));
     c.roll = lerp(c.roll, clamp(vR * .03 + c.w * vF * .005, -.15, .15) + sideBad * .09, Math.min(1, dt * 6));
   } else {
@@ -414,7 +419,7 @@ function startTumble(c, ix, iy, iz, spinAxisLocal = 2, spin = 4) {
 function tumbleStep(c, dt) {
   const T = c.T, hw = T.W / 2, hl = T.L / 2;
   c.tumT = (c.tumT || 0) + dt;
-  if (c.tumT > 7) { c.vx *= .9; c.vz *= .9; c.av.multiplyScalar(.85); if (c.tumT > 8.5) c.restT = 1; }
+  if (c.tumT > 4) { c.vx *= .9; c.vz *= .9; c.av.multiplyScalar(.85); if (c.tumT > 5.5) c.restT = 1; }
   c.vy -= 22 * dt; c.x += c.vx * dt; c.z += c.vz * dt; c.cy += c.vy * dt;
   const al = c.av.length(); if (al > 1e-4) { _tq.setFromAxisAngle(_tv.copy(c.av).multiplyScalar(1 / al), al * dt); c.q.premultiply(_tq); c.q.normalize(); }
   // contacts with 8 corners of the body box (centre of rotation at com)
@@ -438,7 +443,7 @@ function tumbleStep(c, dt) {
   _tv.set(0, 0, 1).applyQuaternion(c.q); if (Math.abs(_tv.y) < .95) c.yaw = Math.atan2(_tv.x, _tv.z);
   c.w = c.av.y; c.y = c.cy;
   carVsWorld(c);
-  if ((hit && Math.hypot(c.vx, c.vy, c.vz) < 1.6 && al < 1.4) || c.tumT > 8.5) {
+  if ((hit && Math.hypot(c.vx, c.vy, c.vz) < 1.6 && al < 1.4) || c.tumT > 5.5) {
     c.restT += dt;
     if (c.restT > .5) {
       _tup.set(0, 1, 0).applyQuaternion(c.q);
@@ -474,7 +479,7 @@ function carVsCar(a, b) {
         const sp = -vn;
         const [alx, alz] = toLocal(A, px, pz);
         impactFx(A, sp * B.mass / tm * 1.6, px, pz, alx, alz); impactFx(B, sp * A.mass / tm * 1.6, px, pz, qx, qz);
-        if (sp > 15 && nlx !== 0 && B.mass < A.mass * 1.6 && Math.random() < (sp - 14) / 12) startTumble(B, -nx * 2, 3 + sp * .12, -nz * 2, 2, -nlx * sp * .32);
+        if (sp > 19 && nlx !== 0 && B.mass < A.mass * 1.6 && (A.driver === 'player' || B.driver === 'player' || A.ai?.mode === 'chase') && Math.random() < (sp - 18) / 16) startTumble(B, -nx * 2, 3 + sp * .12, -nz * 2, 2, -nlx * sp * .32);
         if (sp > 4) { const pl = A.driver === 'player' || B.driver === 'player'; if (pl) { A.lastHitBy = B.lastHitBy = 'player'; const other = A.driver === 'player' ? B : A; carRammed(other, sp); } }
         if (A.ai && A.ai.mode === 'lane') A.ai.bumped = 1.5; if (B.ai && B.ai.mode === 'lane') B.ai.bumped = 1.5;
       }

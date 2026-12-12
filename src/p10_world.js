@@ -103,7 +103,7 @@ function buildInterior(d) {
   const box = (w, h, dd, x, z, col, y = 0, solid = true) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), lam(col)); m.position.set(X + x, y + h / 2, Z + z); m.castShadow = m.receiveShadow = true; grp.add(m); if (solid) addBox(X + x - w / 2, X + x + w / 2, Z + z - dd / 2, Z + z + dd / 2, y + h); return m; };
   const exitDoor = new THREE.Mesh(new THREE.PlaneGeometry(2, 3), lam(0x5d4037)); exitDoor.position.set(X, 1.5, Z + D / 2 - .02); exitDoor.rotation.y = Math.PI; grp.add(exitDoor);
   const spots = [{ x: X, z: Z + D / 2 - 1.2, label: 'ВЫЙТИ', icon: '🚪', fn: () => leaveInterior() }];
-  const lamp = new THREE.PointLight(0xfff3e0, Q.pbr ? 22 : 60, 30, 1.4); lamp.position.set(X, H - .5, Z); grp.add(lamp);
+  // v10.4: one shared room light (adding a new light per interior recompiled every shader = a freeze at each new door)
   const npcs = [];
   if (kind === 'house') {
     const soft = pick([0x5c6bc0, 0x8d6e63, 0x546e7a, 0x7b1fa2, 0x2e7d32, 0xb71c1c]);
@@ -174,11 +174,12 @@ function buildInterior(d) {
   for (const s of spots) { const m = makeMarker(s.label === 'ВЫЙТИ' ? 0xffffff : 0x29b6f6, .6); m.scale.y = .3; m.position.set(s.x, .4, s.z); grp.add(m); s.mk = m; }
   for (const n of npcs) { n.root.rotation.y = n.root.rotation.y || 0; }
   upgradeMats(grp);
-  return interiors[d.id] = { grp, X, Z, W, D, spots, door: d, npcs };
+  return interiors[d.id] = { grp, X, Z, W, D, spots, door: d, npcs, lampY: H - .5 };
 }
 let fadeBusy = false;
 function fade(fn) { if (fadeBusy) return; fadeBusy = true; $('#fade').style.opacity = 1; setTimeout(() => { fn(); $('#fade').style.opacity = 0; fadeBusy = false; }, 380); }
-function setIndoor(on) { indoorSky = on; setTimeout(() => updEnv(0, true), 0); sky.visible = !on; for (const c of clouds) c.visible = !on; if (on) { scene.fog.near = 20; scene.fog.far = 60; scene.fog.color.setHex(0x111111); scene.background = new THREE.Color(0x111111); } else scene.background = null; }
+const roomLight = new THREE.PointLight(0xfff3e0, 0, 30, 1.4); scene.add(roomLight);
+function setIndoor(on) { indoorSky = on; if (on && P.inside) { roomLight.position.set(P.inside.X, P.inside.lampY || 3, P.inside.Z); roomLight.intensity = Q.pbr ? 22 : 60; } else roomLight.intensity = 0; setTimeout(() => updEnv(0, true), 0); sky.visible = !on; for (const c of clouds) c.visible = !on; if (on) { scene.fog.near = 20; scene.fog.far = 60; scene.fog.color.setHex(0x111111); scene.background = new THREE.Color(0x111111); } else scene.background = null; }
 // v10: GTA-SA style doors — walk up, fade to black, place name in the corner, walk in
 let doorAnim = false;
 function areaTitle(t) {
@@ -238,8 +239,10 @@ function showMenu(title, sub, items) {
   menuEl.style.display = 'block';
 }
 function closeMenu() { menuOpen = false; menuEl.style.display = 'none'; }
-const buy = (price, fn) => () => { if (S.money < price) return 'Не хватает денег, шеф'; S.money -= price; sfx('cash'); fn(); updHud(); save(); return 'keep'; };
+let shopKindNow = '';
+const buy = (price, fn) => () => { if (S.money < price) return 'Не хватает денег, шеф'; S.money -= price; sfx('cash'); fn(); updHud(); save(); if (shopKindNow && !chShops.has(shopKindNow)) { chShops.add(shopKindNow); chEvent('shop'); } return 'keep'; };
 function openShop(kind, d) {
+  shopKindNow = d && d.name || kind;
   if (kind === 'guns') {
     // every gun shop is different: its own owner, stock and prices
     const G = (d && d.gun) || {}, M = G.mult || 1, pr = v => Math.round(v * M / 10) * 10, items = [], again = () => openShop('guns', d);
@@ -259,7 +262,7 @@ function openShop(kind, d) {
       ['⚡ «Мелстрой Энерджи»', '80 ₽', buy(80, () => { S.energy = 60; toast('Бежишь быстрее 60 секунд', 'good', 1500); })],
       ['Уйти', '', () => { }]]);
   } else if (['store', 'pharm', 'cafe', 'bar', 'flowers', 'phone', 'pawn', 'barber', 'bakery', 'sushi', 'pet', 'tech'].includes(kind)) {
-    const H = (price, hp, msg) => buy(price, () => { S.hp = Math.min(100, S.hp + hp); toast(msg + ` +${hp} HP`, 'good', 1300); updHud(); openShop(kind); });
+    const H = (price, hp, msg) => buy(price, () => { S.hp = Math.min(100, S.hp + hp); toast(msg + ` +${hp} HP`, 'good', 1300); updHud(); chEvent('eat'); openShop(kind); });
     const D = (price, t, msg) => buy(price, () => { P.drunkT = (P.drunkT || 0) + t; if (P.drunkT > 20) ach('drunk'); S.hp = Math.min(100, S.hp + 10); hype(t / 6, 'fan'); toast(msg, 'good', 1800); });
     const menus = {
       store: ['Продукты 24', 'Продавщица: «Пакет нужен?»', [['🍞 Батон', '30 ₽', H(30, 15, 'Хрустящий.')], ['🍊 Мандарины', '60 ₽', H(60, 25, 'Пахнет Новым годом.')], ['🥟 Пельмени', '150 ₽', H(150, 50, 'Как у бабушки.')], ['⚡ «Мелстрой Энерджи»', '80 ₽', buy(80, () => { S.energy = 60; toast('Бежишь быстрее 60 секунд', 'good', 1500); })], ['🍾 Шампанское', '300 ₽', D(300, 40, '🍾 Шампанское! Голова кружится')]]],
@@ -327,7 +330,7 @@ function openPause() {
   pzEl.innerHTML = `<div class="pw"><div class="ph"><h3>ПАУЗА</h3>
     <div class="mis"><i>${done ? 'Сюжет пройден' : `Миссия ${S.story + 1} из ${MISSIONS.length}`}</i>${done ? 'С Новым годом, Кривозаводск! 🎆' : m.t}<div class="bar"><u style="width:${Math.round(S.story / MISSIONS.length * 100)}%"></u></div></div>
     <div class="stat"><div class="st"><i>Деньги</i><b>₽ ${fmt(S.money)}</b></div><div class="st"><i>Подписчики</i><b>👥 ${fmt(S.subs)}</b></div><div class="st"><i>Здоровье</i><b>❤ ${Math.round(S.hp)}</b></div><div class="st"><i>Розыск</i><b>${'★'.repeat(S.wanted) || '—'}</b></div></div>
-    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v10.3</div></div>
+    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v10.4</div></div>
     <div class="tiles">${tiles.map(([k, ic, name, sub], i) => `<button class="t ${k === 'go' ? 'go' : ''}" data-i="${i}"><em>${ic}</em><span>${name}${sub && k !== 'go' ? `<br><small>${sub}</small>` : ''}</span></button>`).join('')}</div></div>`;
   pzEl.style.display = 'block';
   pzEl.querySelectorAll('.t').forEach(b => b.addEventListener('pointerup', e => { e.stopPropagation(); sfx('click'); const t = tiles[+b.dataset.i]; t[4](); if (pzEl.style.display === 'block' && !['go', 'map', 'ach', 'job', 'save'].includes(t[0])) openPause(); }));

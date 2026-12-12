@@ -51,7 +51,7 @@ function rampY(x, z) {
   return 0;
 }
 const groundY = (x, z) => {
-  if (Math.abs(x) > HALF + 7 || Math.abs(z) > HALF + 7) return 0.22;
+  if (Math.abs(x) > HALF + 7 || Math.abs(z) > HALF + 7) return Math.max(0.22, ramps.length ? rampY(x, z) : 0);
   const fx = ((x + HALF) % PITCH + PITCH) % PITCH, fz = ((z + HALF) % PITCH + PITCH) % PITCH;
   const side = (fx > ROAD / 2 && fx < PITCH - ROAD / 2 && fz > ROAD / 2 && fz < PITCH - ROAD / 2) ? 0.22 : 0;
   return side ? Math.max(side, ramps.length ? rampY(x, z) : 0) : 0;
@@ -298,6 +298,12 @@ city.add(roofB.mesh(roofMat)); city.add(parapetB.mesh(concreteMat)); city.add(ro
 { const m = parkB.mesh(grassMat(1), false); m.receiveShadow = true; city.add(m);
   const pm = pathB.mesh(sidewalkMat, false); pm.receiveShadow = true; city.add(pm); }
 // ramps
+// v10.4 stunt ramps on the snowy strip outside the outer ring road
+{ const o = HALF + ROAD / 2 + 12;
+  ramps.push({ x0: -o - 3, x1: -o + 3, z0: 40, z1: 52, axis: 'z', dir: 1, h: 2.4, stunt: true });
+  ramps.push({ x0: o - 3, x1: o + 3, z0: -52, z1: -40, axis: 'z', dir: -1, h: 2.4, stunt: true });
+  ramps.push({ x0: -52, x1: -40, z0: -o - 3, z1: -o + 3, axis: 'x', dir: 1, h: 2.4, stunt: true });
+  ramps.push({ x0: 40, x1: 52, z0: o - 3, z1: o + 3, axis: 'x', dir: -1, h: 2.4, stunt: true }); }
 for (const r of ramps) {
   const L = r.axis === 'x' ? r.x1 - r.x0 : r.z1 - r.z0, W = r.axis === 'x' ? r.z1 - r.z0 : r.x1 - r.x0;
   const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(L, 0); sh.lineTo(L, r.h); sh.lineTo(L - .3, r.h); sh.lineTo(0, .05);

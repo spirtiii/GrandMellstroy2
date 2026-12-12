@@ -85,6 +85,7 @@ function findAction() {
   if (P.inside) { for (const s of P.inside.spots) if (nearXZ(s.x, s.z, 1.6)) return s; return null; }
   for (const d of doors) if (d.kind !== 'none' && nearXZ(d.x, d.z, 2.2)) return { label: d.kind === 'mansion' ? 'ДОМОЙ' : 'ВОЙТИ', icon: (DOOR_ICON[d.kind === 'shop' ? d.shop : d.kind] || DOOR_ICON.house)[0], fn: () => enterInterior(d) };
   for (const fc of cars) if (fc.flipped && !fc.dead && !fc.burnT && nearXZ(fc.x, fc.z, 3.5)) return { label: 'ПЕРЕВЕРНУТЬ', icon: '🔄', fn: () => unflipCar(fc) };
+  const fn = nearFan(); if (fn) return { label: 'СЕЛФИ', icon: '🤳', fn: doSelfie };
   const kk = nearKiosk(); if (kk) return { label: 'КУПИТЬ', icon: '🛒', fn: () => useKiosk(kk) };
   const bk = nearBusker(); if (bk) return { label: 'ДОНАТ 50₽', icon: '🎸', fn: donateBusker };
   const c = nearestCar(); if (c && !c.tumble) return { label: c.driver ? 'УГНАТЬ' : 'СЕСТЬ', icon: '🚗', fn: () => enterCar(c), car: c };
@@ -202,7 +203,7 @@ function step(dt) {
   wheelI = 0; updCars(dt);
   if (P.car) { P.x = P.car.x; P.z = P.car.z; P.y = P.car.y; }
   updProps(dt); updRockets(dt);
-  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updPart1(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
+  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updPart1(dt); updFun(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
   if (P.inside) for (const n of P.inside.npcs) { n.anim.mode = 'idle'; animate(n, dt); }
   if (gunfireT > 0) gunfireT -= dt;
   if (hurtFlash > 0) { hurtFlash -= dt; if (hurtFlash <= 0) $('#flash').style.opacity = 0; }
@@ -214,6 +215,7 @@ function step(dt) {
   saveT += dt; if (saveT > 20) { saveT = 0; save(); }
 }
 let headSpot = null;
+if (Q.pbr) { headSpot = new THREE.SpotLight(0xfff2d0, 0, 45, .55, .5, 1.2); scene.add(headSpot); scene.add(headSpot.target); } // created up front: a light added later recompiles every shader
 function updHeadlight() {
   if (!Q.pbr) return;
   if (!headSpot) { headSpot = new THREE.SpotLight(0xfff2d0, 0, 45, .55, .5, 1.2); scene.add(headSpot); scene.add(headSpot.target); }

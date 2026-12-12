@@ -28,7 +28,7 @@ const P = { getupT: 0, x: 0, z: 0, y: 0, vy: 0, yaw: 0, speed: 0, car: null, ins
 function buildPlayerModel() {
   const o = OUTFITS.find(o => o.id === S.outfit) || OUTFITS[0];
   if (P.h) removeHuman(P.h);
-  P.h = makeHuman({ skin: 0xf1c8a0, hair: 0x4e342e, shirt: o.shirt, pants: o.pants, stripes: o.stripes, shoe: 0xf5f5f5 });
+  P.h = makeHuman({ skin: 0xe8bf98, hair: 0x15110e, hairStyle: 'quiff', face: 8, chain: true, shirt: o.shirt, pants: o.pants, stripes: o.stripes, shoe: 0xf5f5f5 }); // v10.4: Mellstroy — black quiff, beard, gold chain
   P.h.root.position.set(P.x, P.y, P.z);
 }
 function knockPlayer(vx, vy, vz) {

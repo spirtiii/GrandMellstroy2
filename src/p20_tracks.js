@@ -1,15 +1,16 @@
 
 /* =================== v9: tyre tracks in the snow (ribbon decals with tread) =================== */
-// v10.3: a rut pressed into snow — packed bluish snow, tread lugs, white raised edges (not a grey stripe)
+// v10.4: a real rut — snow pushed aside into white berms, a shadowed groove, packed grey-blue bottom with tread lugs
 const treadTex = canvasTex(64, 128, g => {
   g.clearRect(0, 0, 64, 128);
   const base = g.createLinearGradient(0, 0, 64, 0);
-  base.addColorStop(0, 'rgba(255,255,255,0)'); base.addColorStop(.07, 'rgba(250,252,255,.95)'); base.addColorStop(.16, 'rgba(160,178,198,.9)');
-  base.addColorStop(.3, 'rgba(196,210,226,.85)'); base.addColorStop(.7, 'rgba(196,210,226,.85)'); base.addColorStop(.84, 'rgba(160,178,198,.9)'); base.addColorStop(.93, 'rgba(250,252,255,.95)'); base.addColorStop(1, 'rgba(255,255,255,0)');
+  base.addColorStop(0, 'rgba(255,255,255,0)'); base.addColorStop(.06, 'rgba(255,255,255,.95)'); base.addColorStop(.13, 'rgba(236,242,250,1)');
+  base.addColorStop(.17, 'rgba(78,92,116,1)'); base.addColorStop(.26, 'rgba(118,132,154,1)'); base.addColorStop(.74, 'rgba(132,146,166,1)');
+  base.addColorStop(.83, 'rgba(160,174,194,1)'); base.addColorStop(.87, 'rgba(250,252,255,1)'); base.addColorStop(.94, 'rgba(255,255,255,.95)'); base.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = base; g.fillRect(0, 0, 64, 128);
-  g.fillStyle = 'rgba(120,140,165,.75)';
-  for (let y = 0; y < 128; y += 16) { g.beginPath(); g.moveTo(10, y); g.lineTo(30, y + 8); g.lineTo(30, y + 13); g.lineTo(10, y + 5); g.fill(); g.beginPath(); g.moveTo(54, y); g.lineTo(34, y + 8); g.lineTo(34, y + 13); g.lineTo(54, y + 5); g.fill(); }
-  g.fillStyle = 'rgba(255,255,255,.35)'; for (let y = 4; y < 128; y += 16) { g.fillRect(12, y + 7, 16, 2); g.fillRect(36, y + 7, 16, 2); }
+  g.fillStyle = 'rgba(52,62,82,.85)';
+  for (let y = 0; y < 128; y += 16) { g.beginPath(); g.moveTo(14, y); g.lineTo(31, y + 7); g.lineTo(31, y + 12); g.lineTo(14, y + 5); g.fill(); g.beginPath(); g.moveTo(50, y); g.lineTo(33, y + 7); g.lineTo(33, y + 12); g.lineTo(50, y + 5); g.fill(); }
+  g.fillStyle = 'rgba(200,212,228,.55)'; for (let y = 3; y < 128; y += 16) { g.fillRect(16, y + 8, 13, 2); g.fillRect(35, y + 8, 13, 2); }
 }, false);
 treadTex.wrapT = THREE.RepeatWrapping;
 function makeTrackBuf(N, life) {
@@ -25,7 +26,7 @@ function makeTrackBuf(N, life) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBorn; attribute float aShade; uniform float uT; varying float vFade; varying float vShade;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFade = clamp(1. - (uT - aBorn) / ${life.toFixed(1)}, 0., 1.); vShade = aShade;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade; varying float vShade;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.55, .56, .6), vShade); diffuseColor.a *= vFade * (.8 + vShade * .2);');
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.5, .5, .52), vShade); diffuseColor.a *= vFade;');
   };
   m.customProgramCacheKey = () => 'tracks';
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.receiveShadow = false; scene.add(mesh);
@@ -46,7 +47,7 @@ function addTracks(c) {
   const pl = c === P.car, B = pl ? TRK.pl : TRK.npc;
   if (!pl && Math.abs(c.x - P.x) + Math.abs(c.z - P.z) > 75) { c.trk = null; return; }
   if (!c.trk) c.trk = [null, null, null, null];
-  const w = .24 * ((c.T.wr || .37) / .37), steer = Math.abs(c.steer) > .3 || c.skid;
+  const w = .3 * ((c.T.wr || .37) / .37), steer = Math.abs(c.steer) > .3 || c.skid;
   for (let k = 0; k < 4; k++) {
     if (c.wheelOff[k]) { c.trk[k] = null; continue; }
     if (k < 2 && !steer && !pl) { c.trk[k] = null; continue; } // front wheels follow the rear ones when going straight

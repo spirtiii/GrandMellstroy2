@@ -82,23 +82,30 @@ img.save(os.path.join(OUT, 'cloth.webp'), 'WEBP', quality=88)
 
 # ---------- faces: white-ish base (tinted by skin colour), features darker ----------
 F = 128
-faces = Image.new('RGB', (F * 4, F * 2), (255, 255, 255))
+faces = Image.new('RGB', (F * 4, F * 3), (255, 255, 255))
 def face(ix, kind):
     x0, y0 = (ix % 4) * F, (ix // 4) * F
     im = Image.new('RGBA', (F * 2, F * 2), (255, 255, 255, 255)); d = ImageDraw.Draw(im); s = 2
     # side shading
     for k in range(F * 2):
         sh = int(255 - 22 * max(0, abs(k / (F * 2) - .5) * 2 - .5) * 2); d.line([(k, 0), (k, F * 2)], fill=(sh, sh, sh, 255))
+    # v10.4: soft modelling — eye sockets, nose bridge, under-nose and jaw shadows (less of a cartoon sticker)
+    sh = Image.new('L', (F * 2, F * 2), 0); sd = ImageDraw.Draw(sh)
+    for cx in (76, 180): sd.ellipse([cx - 36, 80, cx + 36, 128], fill=70)
+    sd.polygon([(112, 166), (144, 166), (150, 182), (106, 182)], fill=60); sd.rectangle([0, 214, F * 2, F * 2], fill=50)
+    sh = sh.filter(ImageFilter.GaussianBlur(10)); im.paste((205, 170, 160, 255), (0, 0), sh)
+    d = ImageDraw.Draw(im)
+    d.line([(128, 100), (128, 150)], fill=(255, 245, 240, 255), width=6)  # nose bridge highlight
     # cheeks
     blush = (242, 200, 192, 255) if kind in ('f', 'f2', 'happy') else (246, 222, 212, 255)
     for cx in (60, 196): d.ellipse([cx - 24, 146, cx + 24, 170], fill=blush)
     eye_y = 104
     lid = kind in ('old',)
     for cx in (76, 180):
-        d.ellipse([cx - 26, eye_y - 15, cx + 26, eye_y + 15], fill=(252, 252, 252, 255))
+        d.ellipse([cx - 22, eye_y - 11, cx + 22, eye_y + 11], fill=(246, 244, 240, 255)); d.arc([cx - 24, eye_y - 14, cx + 24, eye_y + 10], 200, 340, fill=(60, 40, 35, 255), width=4)
         iris = (70, 45, 30) if kind not in ('f2', 'glass') else (60, 90, 120)
-        d.ellipse([cx - 12, eye_y - 12, cx + 14, eye_y + 14], fill=iris + (255,)); d.ellipse([cx - 5, eye_y - 5, cx + 7, eye_y + 7], fill=(15, 15, 15, 255))
-        d.rectangle([cx + 2, eye_y - 8, cx + 7, eye_y - 3], fill=(255, 255, 255, 255))
+        d.ellipse([cx - 10, eye_y - 10, cx + 10, eye_y + 10], fill=iris + (255,)); d.ellipse([cx - 4, eye_y - 4, cx + 4, eye_y + 4], fill=(15, 15, 15, 255))
+        d.ellipse([cx + 2, eye_y - 7, cx + 6, eye_y - 3], fill=(255, 255, 255, 255))
         if kind in ('f', 'f2'):
             d.arc([cx - 28, eye_y - 18, cx + 28, eye_y + 14], 190, 350, fill=(20, 15, 15, 255), width=5)
             for k in range(4): d.line([(cx - 24 + k * 14, eye_y - 14), (cx - 28 + k * 14, eye_y - 24)], fill=(20, 15, 15, 255), width=3)
@@ -126,6 +133,17 @@ def face(ix, kind):
         m |= ((yy2 > 168) & (np.abs(xx2 - 128) < 80 - (yy2 - 168) * .3)) & (rng.random(m.shape) < .16)
         a[m] = (a[m] * .55).astype('uint8'); im = Image.fromarray(a)
         d = ImageDraw.Draw(im)
+    if kind == 'mell':
+        for cx, sg in ((76, 1), (180, -1)): d.polygon([(cx - 30, 74 + sg * 2), (cx + 30, 68 - sg * 4), (cx + 30, 80 - sg * 4), (cx - 30, 84 + sg * 2)], fill=(28, 20, 16, 255))
+        a = np.asarray(im).copy(); yy2, xx2 = np.mgrid[0:F * 2, 0:F * 2]
+        r = np.hypot((xx2 - 128) / 104, (yy2 - 150) / 112)
+        beard = (yy2 > 176 - np.clip(np.abs(xx2 - 128) - 72, 0, 30)) & (r < 1)
+        beard &= ~((((xx2 - 128) / 30) ** 2 + ((yy2 - 197) / 9) ** 2) < 1)  # lips stay clear
+        beard |= ((yy2 > 172) & (yy2 < 184) & (np.abs(xx2 - 128) < 46))  # moustache
+        dens = .74 * (.7 + .3 * rng.random(a.shape[:2]))
+        a[..., :3] = (a[..., :3] * (1 - beard[..., None] * dens[..., None]) + np.array([30, 22, 18]) * beard[..., None] * dens[..., None]).astype('uint8')
+        im = Image.fromarray(a); d = ImageDraw.Draw(im)
+        d.line([(102, 198), (128, 200), (158, 192)], fill=(120, 55, 50, 255), width=5)  # smirk
     if kind == 'old':
         for k in range(3): d.arc([40, 40 + k * 8, 216, 90 + k * 8], 200, 340, fill=(200, 160, 145, 255), width=2)
         d.arc([70, 150, 110, 200], 90, 200, fill=(190, 150, 135, 255), width=3); d.arc([146, 150, 186, 200], 340, 90, fill=(190, 150, 135, 255), width=3)
@@ -133,7 +151,7 @@ def face(ix, kind):
         for cx in (76, 180): d.rounded_rectangle([cx - 34, eye_y - 24, cx + 34, eye_y + 22], 10, outline=(25, 25, 25, 255), width=7)
         d.line([(110, eye_y - 6), (146, eye_y - 6)], fill=(25, 25, 25, 255), width=6)
     faces.paste(im.resize((F, F), Image.LANCZOS).convert('RGB'), (x0, y0))
-for i, k in enumerate(['m', 'stub', 'f', 'old', 'angry', 'happy', 'f2', 'glass']): face(i, k)
+for i, k in enumerate(['m', 'stub', 'f', 'old', 'angry', 'happy', 'f2', 'glass', 'mell', 'stub', 'm', 'happy']): face(i, k)
 faces.save(os.path.join(OUT, 'faces.webp'), 'WEBP', quality=90)
 print('ok')
 

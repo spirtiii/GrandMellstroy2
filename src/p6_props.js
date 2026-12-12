@@ -122,7 +122,7 @@ function collectGlows() {
     for (const sd of [-1, 1]) {
       const x = sd * (T.W / 2 - .32);
       if (c.hl.visible && (n > .1 || c.driver === 'cop')) { const [hx, hz] = toWorld(c, x, T.L / 2 + .1); lg(hx, c.y + T.belt - T.hood - .23, hz, 0xfff6d5, 1.6, .3 + n * .7); }
-      if (c.tl.visible) { const [tx, tz] = toWorld(c, x, -T.L / 2 - .1); lg(tx, c.y + T.belt - .26, tz, 0xff2020, (c.brake || c.thr < 0 ? 1.2 : .7), .25 + n * .6 + (c.brake ? .5 : 0)); }
+      if (c.tl.visible) { const [tx, tz] = toWorld(c, x, -T.L / 2 - .1); lg(tx, c.y + T.belt - .26, tz, 0xff2020, (c.brake || c.thr < 0 ? .45 + n * .6 : .3 + n * .4), .12 + n * .6 + (c.brake ? .25 + n * .25 : 0)); }
     }
     if (c.lights && (c.driver || c.type === 'plow')) { const on = Math.floor(GT.t * 6) % 2; const pl = c.type === 'plow' || c.type === 'dozer'; const [lx2, lz2] = toWorld(c, pl ? 0 : on ? -.3 : .3, c.lights[0].position.z); lg(lx2, c.y + T.roof + .2, lz2, pl ? 0xffa000 : on ? 0xff1744 : 0x2979ff, pl ? (on ? 3 : 1.5) : 3.5, .9); }
   }

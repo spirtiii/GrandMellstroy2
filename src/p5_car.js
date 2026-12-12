@@ -56,22 +56,24 @@ function topY(T, z) {
 }
 // body cross-section helpers shared by the body mesh and the detachable panels
 function ynOf(T, top, yy) { const bl = T.belt; return yy <= bl ? .6 * (yy - BOT) / (bl - BOT) : .6 + .4 * (yy - bl) / Math.max(.02, top - bl); }
+// v10.4: rounded shoulders — the roof edge and the top of the sides drop together, so the body is no longer a box
+function roundDrop(T, s, yn) { const R = T.boxy ? .035 : .085; return R * Math.min(1, s * s * s * s) * clamp((yn - .78) / .22, 0, 1) ** 2; }
 function halfW(T, zz, yy, top, yn) {
   const L = T.L, above = yy > T.belt ? clamp((yy - T.belt) / Math.max(.05, top - T.belt), 0, 1) : 0;
-  const endK = 1 - .07 * smooth(clamp((Math.abs(zz) - (L / 2 - .5)) / .5, 0, 1));
+  const endK = 1 - .11 * smooth(clamp((Math.abs(zz) - (L / 2 - .85)) / .85, 0, 1)) ** 1.6; // v10.4: rounder nose and tail in plan view
   return T.W * endK * (1 - (T.boxy ? .05 : .14) * above) * (1 - .05 * (1 - smooth(clamp(yn * 4, 0, 1)))) / 2;
 }
 // a side panel (door) or top panel (hood/trunk) that follows the body surface, with the same atlas UVs
 function panelGeo(T, kind, side, z0, z1, y0, topOff, piv) {
-  const NZ = 6, NY = 5, pos = [], uv = [], idx = [], L = T.L;
+  const NZ = 6, NY = 8, pos = [], uv = [], idx = [], L = T.L;
   for (let j = 0; j <= NY; j++) for (let i = 0; i <= NZ; i++) {
     const zz = z0 + (z1 - z0) * i / NZ, top = topY(T, zz);
     let x, y, u, v;
     if (kind === 'side') {
-      y = y0 + (top - topOff - y0) * j / NY; const yn = ynOf(T, top, y); x = side * (halfW(T, zz, y, top, yn) + .012);
+      y = y0 + (top - topOff - y0) * j / NY; const yn = ynOf(T, top, y); x = side * (halfW(T, zz, y, top, yn) + .012); y -= roundDrop(T, 1, yn);
       u = side > 0 ? 1 - (zz + L / 2) / L : (zz + L / 2) / L; v = (side > 0 ? .5 : .75) + yn * .25;
     } else {
-      const w = halfW(T, zz, top, top, 1) * .92; x = -w + 2 * w * j / NY; y = top + .012;
+      const w = halfW(T, zz, top, top, 1) * .92; x = -w + 2 * w * j / NY; y = top + .012 - (T.boxy ? .035 : .085) * Math.min(1, (x / halfW(T, zz, top, top, 1)) ** 4);
       u = .5 + x / (2 * halfW(T, zz, top, top, 1)); v = .25 + (zz / L + .5) * .25;
     }
     pos.push(x - piv[0], y - piv[1], zz - piv[2]); uv.push(clamp(u, .001, .999), clamp(v, .001, .999));
@@ -105,20 +107,21 @@ const engineMat = new THREE.MeshLambertMaterial({ color: 0x3a3a3a, side: THREE.D
 function carGeos(type) {
   if (geoCache[type]) return geoCache[type];
   const T = CARS[type], L = T.L, W = T.W;
-  const g = new THREE.BoxGeometry(1, 1, 1, 4, 5, Math.ceil(L * 3.2));
+  const g = new THREE.BoxGeometry(1, 1, 1, 10, 6, Math.ceil(L * 3.6));
   const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i);
     const zz = z * L, top = topY(T, zz), yn = y + .5, bl = T.belt, yy = yn <= .6 ? Math.min(top, BOT + yn / .6 * (bl - BOT)) : (top >= bl ? bl + (yn - .6) / .4 * (top - bl) : top);
     const w = 2 * halfW(T, zz, yy, top, yn);
-    p.setXYZ(i, x * w, yy, zz);
+    const s2 = Math.abs(nx) > .5 ? 1 : Math.abs(x * 2), yd = ny > .5 ? (T.boxy ? .035 : .085) * Math.min(1, (x * 2) ** 4) : roundDrop(T, s2, yn);
+    p.setXYZ(i, x * w, yy - yd, zz);
     let u, v;
     if (nx > .5) { u = 1 - (zz + L / 2) / L; v = .5 + yn * .25; }
     else if (nx < -.5) { u = (zz + L / 2) / L; v = .75 + yn * .25; }
     else if (ny > .5) { u = x + .5; v = .25 + (z + .5) * .25; }
     else if (ny < -.5) { u = .995; v = .003; }
-    else if (nz > .5) { u = (x + .5) * .5; v = yn * .25; }
-    else { u = .5 + (.5 - x) * .5; v = yn * .25; }
+    else if (nz > .5) { u = (x + .5) * .5; v = clamp((yy - BOT) / Math.max(.05, top - BOT), 0, 1) * .25; } // v10.4: the whole nose texture fits the real nose height (headlights were squashed into one line)
+    else { u = .5 + (.5 - x) * .5; v = clamp((yy - BOT) / Math.max(.05, top - BOT), 0, 1) * .25; }
     uv.setXY(i, clamp(u, .001, .999), clamp(v, .001, .999));
   }
   g.computeVertexNormals();

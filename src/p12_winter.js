@@ -80,7 +80,7 @@ const sfMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, u
       p.xz = uCam.xz + mod(p.xz - uCam.xz + A * .5, A) - A * .5;
       p.y = uCam.y - 6. + H - mod(seed.y * H + uT * (1.1 + seed.w * .9), H);
       vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
-      gl_PointSize = (.06 + seed.w * .07) * uScale / -mv.z; vA = step(seed.x, uInt) * clamp(-mv.z / 2., 0., 1.); }`,
+      gl_PointSize = min((.06 + seed.w * .07) * uScale / max(-mv.z, .5), 40.); vA = step(seed.x, uInt) * clamp(-mv.z / 2., 0., 1.); }`,
   fragmentShader: 'uniform sampler2D uMap; varying float vA; void main(){ vec4 t = texture2D(uMap, gl_PointCoord); gl_FragColor = vec4(vec3(.96,.98,1.), t.a * vA * .9); if (gl_FragColor.a < .02) discard; }' });
 const snowfall = new THREE.Points(sfGeo, sfMat); snowfall.frustumCulled = false; snowfall.renderOrder = 7; scene.add(snowfall);
 function updSnowfall() {
@@ -149,7 +149,9 @@ function carTracks(c, dt) {
   if (!c.ground || Math.abs(c.x - P.x) + Math.abs(c.z - P.z) > 140) return; const sp = speedOf(c); if (sp < .8) return;
   if (!c.tumble) addTracks(c);
   const L = sp * dt * .55 + .25;
-  for (let k = 2; k < 4; k++) { if (c.wheelOff[k]) continue; const [wx, wz] = toWorld(c, ...c.wheelsL[k]); stamp(wx, wz, .15, L, c.yaw + (c.skid ? Math.atan2(c.vx, c.vz) - c.yaw : 0), .06, c.skid ? .6 : .35, 1); }
+  for (let k = 2; k < 4; k++) { if (c.wheelOff[k]) continue; const [wx, wz] = toWorld(c, ...c.wheelsL[k]); stamp(wx, wz, .3, L, c.yaw + (c.skid ? Math.atan2(c.vx, c.vz) - c.yaw : 0), .3, c.skid ? .6 : .45, 1); }
+  // v10.4: the whole car pushes snow away: driving through a yard leaves a visible packed path
+  stamp(c.x, c.z, c.T.W * .42, L, c.yaw, .62, .18, 1);
   if (c.skid && Math.random() < .5) { const [wx, wz] = toWorld(c, c.wheelsL[2][0], c.wheelsL[2][1]); chunk(wx, .3, wz, rand(-2, 2), rand(1, 3), rand(-2, 2), 0xeef3fa, .1, .6); }
 }
 

@@ -119,7 +119,7 @@ function initLife2() {
 function nearBusker() { return busker && !busker.dead && !busker.removed && !P.car && Math.hypot(busker.x - P.x, busker.z - P.z) < 2.6 ? busker : null; }
 function donateBusker() {
   if (S.money < 50) return toast('Нет даже полтинника…', 'bad', 1500);
-  S.money -= 50; busker.paid++; updHud(); sfx('cash'); hype(2, 'fan');
+  S.money -= 50; busker.paid++; updHud(); sfx('cash'); hype(2, 'fan'); chEvent('donate');
   bubble(busker, pick(['Спасибо, брат! 🎸', 'Для тебя — хит!', 'Мелстрой, ты легенда!', 'На струны хватит!']), 2.2);
   if (busker.paid === 5) { toast('🎸 Музыкант посвятил тебе песню. Респект района <b>+</b>', 'good', 2600); hype(8, 'fan'); }
 }

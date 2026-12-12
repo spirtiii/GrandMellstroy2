@@ -3,7 +3,18 @@
 const humans = [];
 const BODY_CAP = 2400, HEAD_CAP = 140;
 const fabricN = Q.pbr ? TX('concrete_n.jpg', 1) : null;
-const bodyGeo = (() => { const g = new THREE.BoxGeometry(1, 1, 1, 1, 2, 1); return g; })();
+// v10.4: limbs and torso are rounded (cube pushed towards a sphere), smooth normals — no more Roblox boxes
+function roundedUnitBox(seg, kxz, ky) {
+  const g = new THREE.BoxGeometry(1, 1, 1, seg, seg, seg), p = g.attributes.position, n = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) * 2, y = p.getY(i) * 2, z = p.getZ(i) * 2;
+    const sx = x * Math.sqrt(Math.max(0, 1 - y * y / 2 - z * z / 2 + y * y * z * z / 3)), sy = y * Math.sqrt(Math.max(0, 1 - z * z / 2 - x * x / 2 + z * z * x * x / 3)), sz = z * Math.sqrt(Math.max(0, 1 - x * x / 2 - y * y / 2 + x * x * y * y / 3));
+    const X = lerp(x, sx, kxz) / 2, Y = lerp(y, sy, ky) / 2, Z = lerp(z, sz, kxz) / 2; p.setXYZ(i, X, Y, Z);
+    const l = Math.hypot(X, Y * (1 - ky * .5), Z) || 1; n.setXYZ(i, lerp(n.getX(i), X / l, .75), lerp(n.getY(i), Y / l, .5), lerp(n.getZ(i), Z / l, .75));
+  }
+  return g;
+}
+const bodyGeo = roundedUnitBox(3, .62, .3);
 const bodyMesh = new THREE.InstancedMesh(bodyGeo, Q.pbr ? new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8, normalMap: fabricN, normalScale: new THREE.Vector2(.3, .3) }) : new THREE.MeshLambertMaterial({ color: 0xffffff }), BODY_CAP);
 // clothing pattern atlas: 4x4 grayscale tiles, chosen per instance (aTile)
 const clothTex = TX('cloth.webp'); clothTex.wrapS = clothTex.wrapT = THREE.ClampToEdgeWrapping;
@@ -30,11 +41,11 @@ const faceTex = canvasTex(128, 128, (g) => {
 const HM = Q.pbr ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial;
 const faceAtlas = TX('faces.webp', 1, true); faceAtlas.wrapS = faceAtlas.wrapT = THREE.ClampToEdgeWrapping;
 const headMats = [0, 1, 2, 3, 4, 5].map(i => i === 4 ? new HM(Q.pbr ? { map: faceAtlas, roughness: .6 } : { map: faceAtlas }) : new HM(Q.pbr ? { color: 0xffffff, roughness: .6 } : { color: 0xffffff }));
-const headGeo = new THREE.BoxGeometry(1, 1, 1);
+const headGeo = roundedUnitBox(4, .45, .4);
 const aFaceArr = new Float32Array(HEAD_CAP); headGeo.setAttribute('aFace', new THREE.InstancedBufferAttribute(aFaceArr, 1));
 headMats[4].onBeforeCompile = (sh) => {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aFace;')
-    .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((uv.x + mod(aFace, 4.)) * .25, (uv.y + 1. - floor(aFace / 4.)) * .5);');
+    .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((uv.x + mod(aFace, 4.)) * .25, (uv.y + 2. - floor(aFace / 4.)) / 3.);');
 };
 headMats[4].customProgramCacheKey = () => 'faceatlas';
 const headMesh = new THREE.InstancedMesh(headGeo, headMats, HEAD_CAP);
@@ -55,7 +66,7 @@ function makeHuman(o = {}) {
   const hairStyle = o.hairStyle ?? (fem ? pick(['long', 'long', 'pony', 'bob']) : R ? pick(['short', 'short', 'short', 'bald', 'mohawk', 'curly']) : 'short');
   const top = o.top ?? (o.cap !== undefined && o.shoe === 0x111111 && !o.vest ? 14 : o.vest ? 15 : o.stripes ? 6 : R ? pick(TOPS) : 0);
   const bottom = o.bottom ?? (o.stripes ? 6 : top === 14 ? 0 : R ? pick([2, 2, 2, 0, 6]) : 2);
-  const face = o.face ?? (fem ? pick([2, 6]) : o.beard || o.mustache ? 0 : R ? pick([0, 0, 1, 1, 3, 4, 5, 7]) : 0);
+  const face = o.face ?? (fem ? pick([2, 6]) : o.beard || o.mustache ? 0 : R ? pick([0, 0, 1, 1, 3, 4, 5, 7, 9, 10, 11]) : 0);
   if (R && fem && o.shirt === undefined) o.shirt = pick([0xec407a, 0xf48fb1, 0xce93d8, 0xfff59d, 0x80deea, 0xa1887f, 0xf5f5f5, 0x212121, 0xff7043, 0x9575cd]);
   if (R && o.hair === undefined && Math.random() < .25) o.hair = pick([0xd84315, 0xfff176, 0x8d6e63, 0x5d4037, 0x212121]);
   const col = { skin: o.skin ?? pick(SKINS), shirt: o.shirt ?? pick(SHIRTS), pants: o.pants ?? pick(PANTS), hair: o.hair ?? pick(HAIRS), shoe: o.shoe ?? pick(SHOES), cap: o.cap, stripe: o.stripes, sleeve: o.sleeve ?? o.shirt };
@@ -67,13 +78,15 @@ function makeHuman(o = {}) {
   bone('shL', B.spine, -.28, .46, 0); bone('elL', B.shL, 0, -.31, 0); bone('shR', B.spine, .28, .46, 0); bone('elR', B.shR, 0, -.31, 0);
   bone('thL', B.hips, -.11, -.04, 0); bone('knL', B.thL, 0, -.45, 0); bone('thR', B.hips, .11, -.04, 0); bone('knR', B.thR, 0, -.45, 0);
   const parts = [];
-  const TILE = { pelvis: bottom, chest: top, coatT: 3, coat: 3, th: bottom, sh: bottom, ua: top === 14 ? 0 : top, fa: top === 14 ? 0 : top, shoe: 12, hair: 11, hairB: 11, hairL: 11, hairS: 11, pony: 11, cap: 0, sbag: 9, guitar: 9, gneck: 9, hat: 1, pom: 10, flapL: 10, flapR: 10, hatF: 10, scarf: 5, neck: 13, hand: 13, beard: 10, must: 10, vest: 15, skirt: 4, apron: 0 };
+  const TILE = { hairF: 11, chain: 0, chainP: 0, pelvis: bottom, chest: top, coatT: 3, coat: 3, th: bottom, sh: bottom, ua: top === 14 ? 0 : top, fa: top === 14 ? 0 : top, shoe: 12, hair: 11, hairB: 11, hairL: 11, hairS: 11, pony: 11, cap: 0, sbag: 9, guitar: 9, gneck: 9, hat: 1, pom: 10, flapL: 10, flapR: 10, hatF: 10, scarf: 5, neck: 13, hand: 13, beard: 10, must: 10, vest: 15, skirt: 4, apron: 0 };
   const part = (name, b, size, off, c, seg, head = false, rot = null) => { const m = new THREE.Matrix4().compose(V3(...off), rot ? new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)) : new THREE.Quaternion(), V3(...size)); parts.push({ name, b: B[b], m, c: new THREE.Color(c), size, off, seg, head, tile: head ? face : (TILE[name] ?? TILE[name.replace(/[LR]$/, '')] ?? 0) }); };
   const bw = build === 'fat' ? 1.22 : build === 'thin' ? .86 : 1, bd = build === 'fat' ? 1.4 : build === 'thin' ? .9 : 1, fw = fem ? .88 : 1;
   part('pelvis', 'hips', [.36 * bw * (fem ? 1.06 : 1), .22, .22 * bd], [0, 0, 0], col.pants, 'pelvis');
   part('chest', 'spine', [.46 * bw * fw, .52, .25 * bd], [0, .26, bd > 1 ? .02 : 0], col.shirt, 'chest');
   part('neck', 'neck', [.12, .1, .12], [0, 0, 0], col.skin, 'neck');
   part('head', 'head', [.3, .32, .3], [0, .16, .01], col.skin, 'head', true);
+  if (o.chain) { part('chain', 'spine', [.13, .018, .03], [-.07, .43, .132 * bd], 0xd4af37, 'chest', false, [0, 0, -.5]); part('chain', 'spine', [.13, .018, .03], [.07, .43, .132 * bd], 0xd4af37, 'chest', false, [0, 0, .5]); part('chainP', 'spine', [.035, .05, .025], [0, .39, .135 * bd], 0xd4af37, 'chest'); }
+  if (hairStyle === 'quiff') part('hairF', 'head', [.3, .09, .14], [0, .37, .08], col.hair, 'hair');
   if (hairStyle !== 'bald') {
     if (hairStyle === 'mohawk') part('hair', 'head', [.08, .16, .3], [0, .36, -.01], col.hair, 'hair');
     else part('hair', 'head', [.32, hairStyle === 'curly' ? .16 : .1, .32], [0, hairStyle === 'curly' ? .35 : .33, -.01], col.hair, 'hair');
@@ -145,6 +158,11 @@ const RECOIL_DECAY = { pistol: 7, uzi: 16, shotgun: 3.2, rpg: 2.4 };
 // pose = { bone: [x, y, z] } ; values blended onto the walk animation
 const RP_BACK = { shR: [-2.85, 0, -.35], elR: [-1.25, 0, 0], spine: [0, .2, 0], head: [0, -.15, 0] };
 const RP_HIP = { shR: [.2, 0, -.2], elR: [-.35, 0, 0], spine: [0, .1, 0] };
+// arm folded behind the back, weapon in the hand at the lower back
+const BEHIND = { // found by a search over joint angles: hand at the lower back, elbow out behind
+  pistol: { shR: [.8, -1.2, 0], elR: [-1.2, 0, 0] }, uzi: { shR: [.8, -1.2, 0], elR: [-1.2, 0, 0] },
+  shotgun: { shR: [.8, -.8, -.2], elR: [-1, 0, 0] }, bat: { shR: [.8, -.8, -.2], elR: [-1, 0, 0] },
+};
 const CARRY = {
   pistol: { shR: [-.35, 0, -.1], elR: [-.55, 0, 0] },
   uzi: { shR: [-.45, -.3, -.12], elR: [-.7, 0, 0] },
@@ -227,14 +245,17 @@ function animate(h, dt) {
     if (a.aim > 0 || a.punch > 0) { a.hold = 0; if (mode === 'sit') a.draw = 1; a.draw = Math.min(1, (a.draw || 0) + dt / DT); }
     else { a.hold = (a.hold || 0) + dt; if (a.hold > 2.4) a.draw = Math.max(0, (a.draw || 0) - dt / DT); }
   } else a.draw = 0;
-  h.wpn = armed ? w : null; h.wDrawn = (a.draw || 0) >= .5;
+  // v10.4: a picked weapon is held in the hand behind the back; it comes forward only to shoot (the RPG stays slung)
+  const behind = armed && w !== 'rpg';
+  h.wpn = armed ? w : null; h.wDrawn = behind || (a.draw || 0) >= .5;
   if (mode !== 'sit' && mode !== 'cower' && mode !== 'getup' && mode !== 'lie' && mode !== 'cuffed') {
+    if (behind && a.punch <= 0 && !(a.draw > 0)) applyPose(B, BEHIND[w] || BEHIND.pistol, 1);
     if (armed && a.draw > 0 && a.punch <= 0) {
-      const k = a.draw, back = w === 'shotgun' || w === 'rpg' || w === 'bat';
-      const reach = back ? RP_BACK : RP_HIP;
+      const k = a.draw, back = w === 'rpg';
       const tgt = a.aim > 0 ? aimPose(w, a.pitch || 0) : CARRY[w];
-      if (k < .5) applyPose(B, reach, smooth(k / .5));
-      else { applyPose(B, reach, 1); applyPose(B, tgt, smooth((k - .5) / .5)); }
+      if (behind) { applyPose(B, BEHIND[w] || BEHIND.pistol, 1); if (k < .45) applyPose(B, RP_HIP, smooth(k / .45)); else { applyPose(B, RP_HIP, 1); applyPose(B, tgt, smooth((k - .45) / .55)); } }
+      else if (k < .5) applyPose(B, RP_BACK, smooth(k / .5));
+      else { applyPose(B, RP_BACK, 1); applyPose(B, tgt, smooth((k - .5) / .5)); }
       // recoil, per weapon
       const r = a.recoil || 0;
       if (r > 0 && a.aim > 0) {

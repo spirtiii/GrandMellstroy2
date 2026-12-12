@@ -442,7 +442,7 @@ function rampY(x, z) {
   return 0;
 }
 const groundY = (x, z) => {
-  if (Math.abs(x) > HALF + 7 || Math.abs(z) > HALF + 7) return 0.22;
+  if (Math.abs(x) > HALF + 7 || Math.abs(z) > HALF + 7) return Math.max(0.22, ramps.length ? rampY(x, z) : 0);
   const fx = ((x + HALF) % PITCH + PITCH) % PITCH, fz = ((z + HALF) % PITCH + PITCH) % PITCH;
   const side = (fx > ROAD / 2 && fx < PITCH - ROAD / 2 && fz > ROAD / 2 && fz < PITCH - ROAD / 2) ? 0.22 : 0;
   return side ? Math.max(side, ramps.length ? rampY(x, z) : 0) : 0;
@@ -689,6 +689,12 @@ city.add(roofB.mesh(roofMat)); city.add(parapetB.mesh(concreteMat)); city.add(ro
 { const m = parkB.mesh(grassMat(1), false); m.receiveShadow = true; city.add(m);
   const pm = pathB.mesh(sidewalkMat, false); pm.receiveShadow = true; city.add(pm); }
 // ramps
+// v10.4 stunt ramps on the snowy strip outside the outer ring road
+{ const o = HALF + ROAD / 2 + 12;
+  ramps.push({ x0: -o - 3, x1: -o + 3, z0: 40, z1: 52, axis: 'z', dir: 1, h: 2.4, stunt: true });
+  ramps.push({ x0: o - 3, x1: o + 3, z0: -52, z1: -40, axis: 'z', dir: -1, h: 2.4, stunt: true });
+  ramps.push({ x0: -52, x1: -40, z0: -o - 3, z1: -o + 3, axis: 'x', dir: 1, h: 2.4, stunt: true });
+  ramps.push({ x0: 40, x1: 52, z0: o - 3, z1: o + 3, axis: 'x', dir: -1, h: 2.4, stunt: true }); }
 for (const r of ramps) {
   const L = r.axis === 'x' ? r.x1 - r.x0 : r.z1 - r.z0, W = r.axis === 'x' ? r.z1 - r.z0 : r.x1 - r.x0;
   const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(L, 0); sh.lineTo(L, r.h); sh.lineTo(L - .3, r.h); sh.lineTo(0, .05);
@@ -892,7 +898,7 @@ class SoftPool {
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
     g.setAttribute('alpha', new THREE.BufferAttribute(this.al, 1)); g.setAttribute('size', new THREE.BufferAttribute(this.sz, 1));
     const m = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, scale: { value: innerHeight / 2 } }, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      vertexShader: 'attribute float alpha; attribute float size; attribute vec3 color; varying float vA; varying vec3 vC; uniform float scale; void main(){ vA=alpha; vC=color; vec4 mv=modelViewMatrix*vec4(position,1.); gl_PointSize = size*scale/ -mv.z; gl_Position=projectionMatrix*mv; }',
+      vertexShader: 'attribute float alpha; attribute float size; attribute vec3 color; varying float vA; varying vec3 vC; uniform float scale; void main(){ vA=alpha; vC=color; vec4 mv=modelViewMatrix*vec4(position,1.); float z=-mv.z; gl_PointSize = min(size*scale/max(z,.6), 140.); vA *= clamp((z-.4)/1.2, 0., 1.); gl_Position=projectionMatrix*mv; }',
       fragmentShader: 'uniform sampler2D map; varying float vA; varying vec3 vC; void main(){ vec4 t=texture2D(map, gl_PointCoord); gl_FragColor=vec4(vC*t.rgb, t.a*vA); if(gl_FragColor.a<.01) discard; }' });
     this.pts = new THREE.Points(g, m); this.pts.frustumCulled = false; this.pts.renderOrder = 5; scene.add(this.pts);
   }
@@ -1053,7 +1059,18 @@ function toast(html, cls = '', dur = 3200) {
 const humans = [];
 const BODY_CAP = 2400, HEAD_CAP = 140;
 const fabricN = Q.pbr ? TX('concrete_n.jpg', 1) : null;
-const bodyGeo = (() => { const g = new THREE.BoxGeometry(1, 1, 1, 1, 2, 1); return g; })();
+// v10.4: limbs and torso are rounded (cube pushed towards a sphere), smooth normals — no more Roblox boxes
+function roundedUnitBox(seg, kxz, ky) {
+  const g = new THREE.BoxGeometry(1, 1, 1, seg, seg, seg), p = g.attributes.position, n = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) * 2, y = p.getY(i) * 2, z = p.getZ(i) * 2;
+    const sx = x * Math.sqrt(Math.max(0, 1 - y * y / 2 - z * z / 2 + y * y * z * z / 3)), sy = y * Math.sqrt(Math.max(0, 1 - z * z / 2 - x * x / 2 + z * z * x * x / 3)), sz = z * Math.sqrt(Math.max(0, 1 - x * x / 2 - y * y / 2 + x * x * y * y / 3));
+    const X = lerp(x, sx, kxz) / 2, Y = lerp(y, sy, ky) / 2, Z = lerp(z, sz, kxz) / 2; p.setXYZ(i, X, Y, Z);
+    const l = Math.hypot(X, Y * (1 - ky * .5), Z) || 1; n.setXYZ(i, lerp(n.getX(i), X / l, .75), lerp(n.getY(i), Y / l, .5), lerp(n.getZ(i), Z / l, .75));
+  }
+  return g;
+}
+const bodyGeo = roundedUnitBox(3, .62, .3);
 const bodyMesh = new THREE.InstancedMesh(bodyGeo, Q.pbr ? new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8, normalMap: fabricN, normalScale: new THREE.Vector2(.3, .3) }) : new THREE.MeshLambertMaterial({ color: 0xffffff }), BODY_CAP);
 // clothing pattern atlas: 4x4 grayscale tiles, chosen per instance (aTile)
 const clothTex = TX('cloth.webp'); clothTex.wrapS = clothTex.wrapT = THREE.ClampToEdgeWrapping;
@@ -1080,11 +1097,11 @@ const faceTex = canvasTex(128, 128, (g) => {
 const HM = Q.pbr ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial;
 const faceAtlas = TX('faces.webp', 1, true); faceAtlas.wrapS = faceAtlas.wrapT = THREE.ClampToEdgeWrapping;
 const headMats = [0, 1, 2, 3, 4, 5].map(i => i === 4 ? new HM(Q.pbr ? { map: faceAtlas, roughness: .6 } : { map: faceAtlas }) : new HM(Q.pbr ? { color: 0xffffff, roughness: .6 } : { color: 0xffffff }));
-const headGeo = new THREE.BoxGeometry(1, 1, 1);
+const headGeo = roundedUnitBox(4, .45, .4);
 const aFaceArr = new Float32Array(HEAD_CAP); headGeo.setAttribute('aFace', new THREE.InstancedBufferAttribute(aFaceArr, 1));
 headMats[4].onBeforeCompile = (sh) => {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aFace;')
-    .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((uv.x + mod(aFace, 4.)) * .25, (uv.y + 1. - floor(aFace / 4.)) * .5);');
+    .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((uv.x + mod(aFace, 4.)) * .25, (uv.y + 2. - floor(aFace / 4.)) / 3.);');
 };
 headMats[4].customProgramCacheKey = () => 'faceatlas';
 const headMesh = new THREE.InstancedMesh(headGeo, headMats, HEAD_CAP);
@@ -1105,7 +1122,7 @@ function makeHuman(o = {}) {
   const hairStyle = o.hairStyle ?? (fem ? pick(['long', 'long', 'pony', 'bob']) : R ? pick(['short', 'short', 'short', 'bald', 'mohawk', 'curly']) : 'short');
   const top = o.top ?? (o.cap !== undefined && o.shoe === 0x111111 && !o.vest ? 14 : o.vest ? 15 : o.stripes ? 6 : R ? pick(TOPS) : 0);
   const bottom = o.bottom ?? (o.stripes ? 6 : top === 14 ? 0 : R ? pick([2, 2, 2, 0, 6]) : 2);
-  const face = o.face ?? (fem ? pick([2, 6]) : o.beard || o.mustache ? 0 : R ? pick([0, 0, 1, 1, 3, 4, 5, 7]) : 0);
+  const face = o.face ?? (fem ? pick([2, 6]) : o.beard || o.mustache ? 0 : R ? pick([0, 0, 1, 1, 3, 4, 5, 7, 9, 10, 11]) : 0);
   if (R && fem && o.shirt === undefined) o.shirt = pick([0xec407a, 0xf48fb1, 0xce93d8, 0xfff59d, 0x80deea, 0xa1887f, 0xf5f5f5, 0x212121, 0xff7043, 0x9575cd]);
   if (R && o.hair === undefined && Math.random() < .25) o.hair = pick([0xd84315, 0xfff176, 0x8d6e63, 0x5d4037, 0x212121]);
   const col = { skin: o.skin ?? pick(SKINS), shirt: o.shirt ?? pick(SHIRTS), pants: o.pants ?? pick(PANTS), hair: o.hair ?? pick(HAIRS), shoe: o.shoe ?? pick(SHOES), cap: o.cap, stripe: o.stripes, sleeve: o.sleeve ?? o.shirt };
@@ -1117,13 +1134,15 @@ function makeHuman(o = {}) {
   bone('shL', B.spine, -.28, .46, 0); bone('elL', B.shL, 0, -.31, 0); bone('shR', B.spine, .28, .46, 0); bone('elR', B.shR, 0, -.31, 0);
   bone('thL', B.hips, -.11, -.04, 0); bone('knL', B.thL, 0, -.45, 0); bone('thR', B.hips, .11, -.04, 0); bone('knR', B.thR, 0, -.45, 0);
   const parts = [];
-  const TILE = { pelvis: bottom, chest: top, coatT: 3, coat: 3, th: bottom, sh: bottom, ua: top === 14 ? 0 : top, fa: top === 14 ? 0 : top, shoe: 12, hair: 11, hairB: 11, hairL: 11, hairS: 11, pony: 11, cap: 0, sbag: 9, guitar: 9, gneck: 9, hat: 1, pom: 10, flapL: 10, flapR: 10, hatF: 10, scarf: 5, neck: 13, hand: 13, beard: 10, must: 10, vest: 15, skirt: 4, apron: 0 };
+  const TILE = { hairF: 11, chain: 0, chainP: 0, pelvis: bottom, chest: top, coatT: 3, coat: 3, th: bottom, sh: bottom, ua: top === 14 ? 0 : top, fa: top === 14 ? 0 : top, shoe: 12, hair: 11, hairB: 11, hairL: 11, hairS: 11, pony: 11, cap: 0, sbag: 9, guitar: 9, gneck: 9, hat: 1, pom: 10, flapL: 10, flapR: 10, hatF: 10, scarf: 5, neck: 13, hand: 13, beard: 10, must: 10, vest: 15, skirt: 4, apron: 0 };
   const part = (name, b, size, off, c, seg, head = false, rot = null) => { const m = new THREE.Matrix4().compose(V3(...off), rot ? new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)) : new THREE.Quaternion(), V3(...size)); parts.push({ name, b: B[b], m, c: new THREE.Color(c), size, off, seg, head, tile: head ? face : (TILE[name] ?? TILE[name.replace(/[LR]$/, '')] ?? 0) }); };
   const bw = build === 'fat' ? 1.22 : build === 'thin' ? .86 : 1, bd = build === 'fat' ? 1.4 : build === 'thin' ? .9 : 1, fw = fem ? .88 : 1;
   part('pelvis', 'hips', [.36 * bw * (fem ? 1.06 : 1), .22, .22 * bd], [0, 0, 0], col.pants, 'pelvis');
   part('chest', 'spine', [.46 * bw * fw, .52, .25 * bd], [0, .26, bd > 1 ? .02 : 0], col.shirt, 'chest');
   part('neck', 'neck', [.12, .1, .12], [0, 0, 0], col.skin, 'neck');
   part('head', 'head', [.3, .32, .3], [0, .16, .01], col.skin, 'head', true);
+  if (o.chain) { part('chain', 'spine', [.13, .018, .03], [-.07, .43, .132 * bd], 0xd4af37, 'chest', false, [0, 0, -.5]); part('chain', 'spine', [.13, .018, .03], [.07, .43, .132 * bd], 0xd4af37, 'chest', false, [0, 0, .5]); part('chainP', 'spine', [.035, .05, .025], [0, .39, .135 * bd], 0xd4af37, 'chest'); }
+  if (hairStyle === 'quiff') part('hairF', 'head', [.3, .09, .14], [0, .37, .08], col.hair, 'hair');
   if (hairStyle !== 'bald') {
     if (hairStyle === 'mohawk') part('hair', 'head', [.08, .16, .3], [0, .36, -.01], col.hair, 'hair');
     else part('hair', 'head', [.32, hairStyle === 'curly' ? .16 : .1, .32], [0, hairStyle === 'curly' ? .35 : .33, -.01], col.hair, 'hair');
@@ -1195,6 +1214,11 @@ const RECOIL_DECAY = { pistol: 7, uzi: 16, shotgun: 3.2, rpg: 2.4 };
 // pose = { bone: [x, y, z] } ; values blended onto the walk animation
 const RP_BACK = { shR: [-2.85, 0, -.35], elR: [-1.25, 0, 0], spine: [0, .2, 0], head: [0, -.15, 0] };
 const RP_HIP = { shR: [.2, 0, -.2], elR: [-.35, 0, 0], spine: [0, .1, 0] };
+// arm folded behind the back, weapon in the hand at the lower back
+const BEHIND = { // found by a search over joint angles: hand at the lower back, elbow out behind
+  pistol: { shR: [.8, -1.2, 0], elR: [-1.2, 0, 0] }, uzi: { shR: [.8, -1.2, 0], elR: [-1.2, 0, 0] },
+  shotgun: { shR: [.8, -.8, -.2], elR: [-1, 0, 0] }, bat: { shR: [.8, -.8, -.2], elR: [-1, 0, 0] },
+};
 const CARRY = {
   pistol: { shR: [-.35, 0, -.1], elR: [-.55, 0, 0] },
   uzi: { shR: [-.45, -.3, -.12], elR: [-.7, 0, 0] },
@@ -1277,14 +1301,17 @@ function animate(h, dt) {
     if (a.aim > 0 || a.punch > 0) { a.hold = 0; if (mode === 'sit') a.draw = 1; a.draw = Math.min(1, (a.draw || 0) + dt / DT); }
     else { a.hold = (a.hold || 0) + dt; if (a.hold > 2.4) a.draw = Math.max(0, (a.draw || 0) - dt / DT); }
   } else a.draw = 0;
-  h.wpn = armed ? w : null; h.wDrawn = (a.draw || 0) >= .5;
+  // v10.4: a picked weapon is held in the hand behind the back; it comes forward only to shoot (the RPG stays slung)
+  const behind = armed && w !== 'rpg';
+  h.wpn = armed ? w : null; h.wDrawn = behind || (a.draw || 0) >= .5;
   if (mode !== 'sit' && mode !== 'cower' && mode !== 'getup' && mode !== 'lie' && mode !== 'cuffed') {
+    if (behind && a.punch <= 0 && !(a.draw > 0)) applyPose(B, BEHIND[w] || BEHIND.pistol, 1);
     if (armed && a.draw > 0 && a.punch <= 0) {
-      const k = a.draw, back = w === 'shotgun' || w === 'rpg' || w === 'bat';
-      const reach = back ? RP_BACK : RP_HIP;
+      const k = a.draw, back = w === 'rpg';
       const tgt = a.aim > 0 ? aimPose(w, a.pitch || 0) : CARRY[w];
-      if (k < .5) applyPose(B, reach, smooth(k / .5));
-      else { applyPose(B, reach, 1); applyPose(B, tgt, smooth((k - .5) / .5)); }
+      if (behind) { applyPose(B, BEHIND[w] || BEHIND.pistol, 1); if (k < .45) applyPose(B, RP_HIP, smooth(k / .45)); else { applyPose(B, RP_HIP, 1); applyPose(B, tgt, smooth((k - .45) / .55)); } }
+      else if (k < .5) applyPose(B, RP_BACK, smooth(k / .5));
+      else { applyPose(B, RP_BACK, 1); applyPose(B, tgt, smooth((k - .5) / .5)); }
       // recoil, per weapon
       const r = a.recoil || 0;
       if (r > 0 && a.aim > 0) {
@@ -1465,22 +1492,24 @@ function topY(T, z) {
 }
 // body cross-section helpers shared by the body mesh and the detachable panels
 function ynOf(T, top, yy) { const bl = T.belt; return yy <= bl ? .6 * (yy - BOT) / (bl - BOT) : .6 + .4 * (yy - bl) / Math.max(.02, top - bl); }
+// v10.4: rounded shoulders — the roof edge and the top of the sides drop together, so the body is no longer a box
+function roundDrop(T, s, yn) { const R = T.boxy ? .035 : .085; return R * Math.min(1, s * s * s * s) * clamp((yn - .78) / .22, 0, 1) ** 2; }
 function halfW(T, zz, yy, top, yn) {
   const L = T.L, above = yy > T.belt ? clamp((yy - T.belt) / Math.max(.05, top - T.belt), 0, 1) : 0;
-  const endK = 1 - .07 * smooth(clamp((Math.abs(zz) - (L / 2 - .5)) / .5, 0, 1));
+  const endK = 1 - .11 * smooth(clamp((Math.abs(zz) - (L / 2 - .85)) / .85, 0, 1)) ** 1.6; // v10.4: rounder nose and tail in plan view
   return T.W * endK * (1 - (T.boxy ? .05 : .14) * above) * (1 - .05 * (1 - smooth(clamp(yn * 4, 0, 1)))) / 2;
 }
 // a side panel (door) or top panel (hood/trunk) that follows the body surface, with the same atlas UVs
 function panelGeo(T, kind, side, z0, z1, y0, topOff, piv) {
-  const NZ = 6, NY = 5, pos = [], uv = [], idx = [], L = T.L;
+  const NZ = 6, NY = 8, pos = [], uv = [], idx = [], L = T.L;
   for (let j = 0; j <= NY; j++) for (let i = 0; i <= NZ; i++) {
     const zz = z0 + (z1 - z0) * i / NZ, top = topY(T, zz);
     let x, y, u, v;
     if (kind === 'side') {
-      y = y0 + (top - topOff - y0) * j / NY; const yn = ynOf(T, top, y); x = side * (halfW(T, zz, y, top, yn) + .012);
+      y = y0 + (top - topOff - y0) * j / NY; const yn = ynOf(T, top, y); x = side * (halfW(T, zz, y, top, yn) + .012); y -= roundDrop(T, 1, yn);
       u = side > 0 ? 1 - (zz + L / 2) / L : (zz + L / 2) / L; v = (side > 0 ? .5 : .75) + yn * .25;
     } else {
-      const w = halfW(T, zz, top, top, 1) * .92; x = -w + 2 * w * j / NY; y = top + .012;
+      const w = halfW(T, zz, top, top, 1) * .92; x = -w + 2 * w * j / NY; y = top + .012 - (T.boxy ? .035 : .085) * Math.min(1, (x / halfW(T, zz, top, top, 1)) ** 4);
       u = .5 + x / (2 * halfW(T, zz, top, top, 1)); v = .25 + (zz / L + .5) * .25;
     }
     pos.push(x - piv[0], y - piv[1], zz - piv[2]); uv.push(clamp(u, .001, .999), clamp(v, .001, .999));
@@ -1514,20 +1543,21 @@ const engineMat = new THREE.MeshLambertMaterial({ color: 0x3a3a3a, side: THREE.D
 function carGeos(type) {
   if (geoCache[type]) return geoCache[type];
   const T = CARS[type], L = T.L, W = T.W;
-  const g = new THREE.BoxGeometry(1, 1, 1, 4, 5, Math.ceil(L * 3.2));
+  const g = new THREE.BoxGeometry(1, 1, 1, 10, 6, Math.ceil(L * 3.6));
   const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i);
     const zz = z * L, top = topY(T, zz), yn = y + .5, bl = T.belt, yy = yn <= .6 ? Math.min(top, BOT + yn / .6 * (bl - BOT)) : (top >= bl ? bl + (yn - .6) / .4 * (top - bl) : top);
     const w = 2 * halfW(T, zz, yy, top, yn);
-    p.setXYZ(i, x * w, yy, zz);
+    const s2 = Math.abs(nx) > .5 ? 1 : Math.abs(x * 2), yd = ny > .5 ? (T.boxy ? .035 : .085) * Math.min(1, (x * 2) ** 4) : roundDrop(T, s2, yn);
+    p.setXYZ(i, x * w, yy - yd, zz);
     let u, v;
     if (nx > .5) { u = 1 - (zz + L / 2) / L; v = .5 + yn * .25; }
     else if (nx < -.5) { u = (zz + L / 2) / L; v = .75 + yn * .25; }
     else if (ny > .5) { u = x + .5; v = .25 + (z + .5) * .25; }
     else if (ny < -.5) { u = .995; v = .003; }
-    else if (nz > .5) { u = (x + .5) * .5; v = yn * .25; }
-    else { u = .5 + (.5 - x) * .5; v = yn * .25; }
+    else if (nz > .5) { u = (x + .5) * .5; v = clamp((yy - BOT) / Math.max(.05, top - BOT), 0, 1) * .25; } // v10.4: the whole nose texture fits the real nose height (headlights were squashed into one line)
+    else { u = .5 + (.5 - x) * .5; v = clamp((yy - BOT) / Math.max(.05, top - BOT), 0, 1) * .25; }
     uv.setXY(i, clamp(u, .001, .999), clamp(v, .001, .999));
   }
   g.computeVertexNormals();
@@ -2089,7 +2119,7 @@ function collectGlows() {
     for (const sd of [-1, 1]) {
       const x = sd * (T.W / 2 - .32);
       if (c.hl.visible && (n > .1 || c.driver === 'cop')) { const [hx, hz] = toWorld(c, x, T.L / 2 + .1); lg(hx, c.y + T.belt - T.hood - .23, hz, 0xfff6d5, 1.6, .3 + n * .7); }
-      if (c.tl.visible) { const [tx, tz] = toWorld(c, x, -T.L / 2 - .1); lg(tx, c.y + T.belt - .26, tz, 0xff2020, (c.brake || c.thr < 0 ? 1.2 : .7), .25 + n * .6 + (c.brake ? .5 : 0)); }
+      if (c.tl.visible) { const [tx, tz] = toWorld(c, x, -T.L / 2 - .1); lg(tx, c.y + T.belt - .26, tz, 0xff2020, (c.brake || c.thr < 0 ? .45 + n * .6 : .3 + n * .4), .12 + n * .6 + (c.brake ? .25 + n * .25 : 0)); }
     }
     if (c.lights && (c.driver || c.type === 'plow')) { const on = Math.floor(GT.t * 6) % 2; const pl = c.type === 'plow' || c.type === 'dozer'; const [lx2, lz2] = toWorld(c, pl ? 0 : on ? -.3 : .3, c.lights[0].position.z); lg(lx2, c.y + T.roof + .2, lz2, pl ? 0xffa000 : on ? 0xff1744 : 0x2979ff, pl ? (on ? 3 : 1.5) : 3.5, .9); }
   }
@@ -2124,7 +2154,7 @@ const P = { getupT: 0, x: 0, z: 0, y: 0, vy: 0, yaw: 0, speed: 0, car: null, ins
 function buildPlayerModel() {
   const o = OUTFITS.find(o => o.id === S.outfit) || OUTFITS[0];
   if (P.h) removeHuman(P.h);
-  P.h = makeHuman({ skin: 0xf1c8a0, hair: 0x4e342e, shirt: o.shirt, pants: o.pants, stripes: o.stripes, shoe: 0xf5f5f5 });
+  P.h = makeHuman({ skin: 0xe8bf98, hair: 0x15110e, hairStyle: 'quiff', face: 8, chain: true, shirt: o.shirt, pants: o.pants, stripes: o.stripes, shoe: 0xf5f5f5 }); // v10.4: Mellstroy — black quiff, beard, gold chain
   P.h.root.position.set(P.x, P.y, P.z);
 }
 function knockPlayer(vx, vy, vz) {
@@ -2674,7 +2704,9 @@ function aiLane(c, dt) {
   c.thr = err > .5 ? clamp(err / 4, .25, 1) : err < -1 ? -1 : 0; c.brake = target < .3 && sp < 2 ? 1 : 0; c.hand = false;
 }
 function aiPursue(c, dt, aggressive = 1, T = null) {
-  const tc = T || P.car, tx = T && T.isPt ? T.x : tc ? tc.x + tc.vx * .6 : P.x, tz = T && T.isPt ? T.z : tc ? tc.z + tc.vz * .6 : P.z;
+  // v10.4: some cop cars aim where you will be (cut you off) instead of tailing you
+  if (c.leadK === undefined) c.leadK = Math.random() < .35 ? 1.8 : .6; const lead = c.driver === 'cop' ? c.leadK : .6;
+  const tc = T || P.car, tx = T && T.isPt ? T.x : tc ? tc.x + tc.vx * lead : P.x, tz = T && T.isPt ? T.z : tc ? tc.z + tc.vz * lead : P.z;
   const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
   let want = Math.atan2(dx, dz);
   // avoid buildings: probe
@@ -3146,7 +3178,7 @@ function buildInterior(d) {
   const box = (w, h, dd, x, z, col, y = 0, solid = true) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), lam(col)); m.position.set(X + x, y + h / 2, Z + z); m.castShadow = m.receiveShadow = true; grp.add(m); if (solid) addBox(X + x - w / 2, X + x + w / 2, Z + z - dd / 2, Z + z + dd / 2, y + h); return m; };
   const exitDoor = new THREE.Mesh(new THREE.PlaneGeometry(2, 3), lam(0x5d4037)); exitDoor.position.set(X, 1.5, Z + D / 2 - .02); exitDoor.rotation.y = Math.PI; grp.add(exitDoor);
   const spots = [{ x: X, z: Z + D / 2 - 1.2, label: 'ВЫЙТИ', icon: '🚪', fn: () => leaveInterior() }];
-  const lamp = new THREE.PointLight(0xfff3e0, Q.pbr ? 22 : 60, 30, 1.4); lamp.position.set(X, H - .5, Z); grp.add(lamp);
+  // v10.4: one shared room light (adding a new light per interior recompiled every shader = a freeze at each new door)
   const npcs = [];
   if (kind === 'house') {
     const soft = pick([0x5c6bc0, 0x8d6e63, 0x546e7a, 0x7b1fa2, 0x2e7d32, 0xb71c1c]);
@@ -3217,11 +3249,12 @@ function buildInterior(d) {
   for (const s of spots) { const m = makeMarker(s.label === 'ВЫЙТИ' ? 0xffffff : 0x29b6f6, .6); m.scale.y = .3; m.position.set(s.x, .4, s.z); grp.add(m); s.mk = m; }
   for (const n of npcs) { n.root.rotation.y = n.root.rotation.y || 0; }
   upgradeMats(grp);
-  return interiors[d.id] = { grp, X, Z, W, D, spots, door: d, npcs };
+  return interiors[d.id] = { grp, X, Z, W, D, spots, door: d, npcs, lampY: H - .5 };
 }
 let fadeBusy = false;
 function fade(fn) { if (fadeBusy) return; fadeBusy = true; $('#fade').style.opacity = 1; setTimeout(() => { fn(); $('#fade').style.opacity = 0; fadeBusy = false; }, 380); }
-function setIndoor(on) { indoorSky = on; setTimeout(() => updEnv(0, true), 0); sky.visible = !on; for (const c of clouds) c.visible = !on; if (on) { scene.fog.near = 20; scene.fog.far = 60; scene.fog.color.setHex(0x111111); scene.background = new THREE.Color(0x111111); } else scene.background = null; }
+const roomLight = new THREE.PointLight(0xfff3e0, 0, 30, 1.4); scene.add(roomLight);
+function setIndoor(on) { indoorSky = on; if (on && P.inside) { roomLight.position.set(P.inside.X, P.inside.lampY || 3, P.inside.Z); roomLight.intensity = Q.pbr ? 22 : 60; } else roomLight.intensity = 0; setTimeout(() => updEnv(0, true), 0); sky.visible = !on; for (const c of clouds) c.visible = !on; if (on) { scene.fog.near = 20; scene.fog.far = 60; scene.fog.color.setHex(0x111111); scene.background = new THREE.Color(0x111111); } else scene.background = null; }
 // v10: GTA-SA style doors — walk up, fade to black, place name in the corner, walk in
 let doorAnim = false;
 function areaTitle(t) {
@@ -3281,8 +3314,10 @@ function showMenu(title, sub, items) {
   menuEl.style.display = 'block';
 }
 function closeMenu() { menuOpen = false; menuEl.style.display = 'none'; }
-const buy = (price, fn) => () => { if (S.money < price) return 'Не хватает денег, шеф'; S.money -= price; sfx('cash'); fn(); updHud(); save(); return 'keep'; };
+let shopKindNow = '';
+const buy = (price, fn) => () => { if (S.money < price) return 'Не хватает денег, шеф'; S.money -= price; sfx('cash'); fn(); updHud(); save(); if (shopKindNow && !chShops.has(shopKindNow)) { chShops.add(shopKindNow); chEvent('shop'); } return 'keep'; };
 function openShop(kind, d) {
+  shopKindNow = d && d.name || kind;
   if (kind === 'guns') {
     // every gun shop is different: its own owner, stock and prices
     const G = (d && d.gun) || {}, M = G.mult || 1, pr = v => Math.round(v * M / 10) * 10, items = [], again = () => openShop('guns', d);
@@ -3302,7 +3337,7 @@ function openShop(kind, d) {
       ['⚡ «Мелстрой Энерджи»', '80 ₽', buy(80, () => { S.energy = 60; toast('Бежишь быстрее 60 секунд', 'good', 1500); })],
       ['Уйти', '', () => { }]]);
   } else if (['store', 'pharm', 'cafe', 'bar', 'flowers', 'phone', 'pawn', 'barber', 'bakery', 'sushi', 'pet', 'tech'].includes(kind)) {
-    const H = (price, hp, msg) => buy(price, () => { S.hp = Math.min(100, S.hp + hp); toast(msg + ` +${hp} HP`, 'good', 1300); updHud(); openShop(kind); });
+    const H = (price, hp, msg) => buy(price, () => { S.hp = Math.min(100, S.hp + hp); toast(msg + ` +${hp} HP`, 'good', 1300); updHud(); chEvent('eat'); openShop(kind); });
     const D = (price, t, msg) => buy(price, () => { P.drunkT = (P.drunkT || 0) + t; if (P.drunkT > 20) ach('drunk'); S.hp = Math.min(100, S.hp + 10); hype(t / 6, 'fan'); toast(msg, 'good', 1800); });
     const menus = {
       store: ['Продукты 24', 'Продавщица: «Пакет нужен?»', [['🍞 Батон', '30 ₽', H(30, 15, 'Хрустящий.')], ['🍊 Мандарины', '60 ₽', H(60, 25, 'Пахнет Новым годом.')], ['🥟 Пельмени', '150 ₽', H(150, 50, 'Как у бабушки.')], ['⚡ «Мелстрой Энерджи»', '80 ₽', buy(80, () => { S.energy = 60; toast('Бежишь быстрее 60 секунд', 'good', 1500); })], ['🍾 Шампанское', '300 ₽', D(300, 40, '🍾 Шампанское! Голова кружится')]]],
@@ -3370,7 +3405,7 @@ function openPause() {
   pzEl.innerHTML = `<div class="pw"><div class="ph"><h3>ПАУЗА</h3>
     <div class="mis"><i>${done ? 'Сюжет пройден' : `Миссия ${S.story + 1} из ${MISSIONS.length}`}</i>${done ? 'С Новым годом, Кривозаводск! 🎆' : m.t}<div class="bar"><u style="width:${Math.round(S.story / MISSIONS.length * 100)}%"></u></div></div>
     <div class="stat"><div class="st"><i>Деньги</i><b>₽ ${fmt(S.money)}</b></div><div class="st"><i>Подписчики</i><b>👥 ${fmt(S.subs)}</b></div><div class="st"><i>Здоровье</i><b>❤ ${Math.round(S.hp)}</b></div><div class="st"><i>Розыск</i><b>${'★'.repeat(S.wanted) || '—'}</b></div></div>
-    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v10.3</div></div>
+    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v10.4</div></div>
     <div class="tiles">${tiles.map(([k, ic, name, sub], i) => `<button class="t ${k === 'go' ? 'go' : ''}" data-i="${i}"><em>${ic}</em><span>${name}${sub && k !== 'go' ? `<br><small>${sub}</small>` : ''}</span></button>`).join('')}</div></div>`;
   pzEl.style.display = 'block';
   pzEl.querySelectorAll('.t').forEach(b => b.addEventListener('pointerup', e => { e.stopPropagation(); sfx('click'); const t = tiles[+b.dataset.i]; t[4](); if (pzEl.style.display === 'block' && !['go', 'map', 'ach', 'job', 'save'].includes(t[0])) openPause(); }));
@@ -3557,6 +3592,7 @@ function findAction() {
   if (P.inside) { for (const s of P.inside.spots) if (nearXZ(s.x, s.z, 1.6)) return s; return null; }
   for (const d of doors) if (d.kind !== 'none' && nearXZ(d.x, d.z, 2.2)) return { label: d.kind === 'mansion' ? 'ДОМОЙ' : 'ВОЙТИ', icon: (DOOR_ICON[d.kind === 'shop' ? d.shop : d.kind] || DOOR_ICON.house)[0], fn: () => enterInterior(d) };
   for (const fc of cars) if (fc.flipped && !fc.dead && !fc.burnT && nearXZ(fc.x, fc.z, 3.5)) return { label: 'ПЕРЕВЕРНУТЬ', icon: '🔄', fn: () => unflipCar(fc) };
+  const fn = nearFan(); if (fn) return { label: 'СЕЛФИ', icon: '🤳', fn: doSelfie };
   const kk = nearKiosk(); if (kk) return { label: 'КУПИТЬ', icon: '🛒', fn: () => useKiosk(kk) };
   const bk = nearBusker(); if (bk) return { label: 'ДОНАТ 50₽', icon: '🎸', fn: donateBusker };
   const c = nearestCar(); if (c && !c.tumble) return { label: c.driver ? 'УГНАТЬ' : 'СЕСТЬ', icon: '🚗', fn: () => enterCar(c), car: c };
@@ -3674,7 +3710,7 @@ function step(dt) {
   wheelI = 0; updCars(dt);
   if (P.car) { P.x = P.car.x; P.z = P.car.z; P.y = P.car.y; }
   updProps(dt); updRockets(dt);
-  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updPart1(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
+  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updPart1(dt); updFun(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
   if (P.inside) for (const n of P.inside.npcs) { n.anim.mode = 'idle'; animate(n, dt); }
   if (gunfireT > 0) gunfireT -= dt;
   if (hurtFlash > 0) { hurtFlash -= dt; if (hurtFlash <= 0) $('#flash').style.opacity = 0; }
@@ -3686,6 +3722,7 @@ function step(dt) {
   saveT += dt; if (saveT > 20) { saveT = 0; save(); }
 }
 let headSpot = null;
+if (Q.pbr) { headSpot = new THREE.SpotLight(0xfff2d0, 0, 45, .55, .5, 1.2); scene.add(headSpot); scene.add(headSpot.target); } // created up front: a light added later recompiles every shader
 function updHeadlight() {
   if (!Q.pbr) return;
   if (!headSpot) { headSpot = new THREE.SpotLight(0xfff2d0, 0, 45, .55, .5, 1.2); scene.add(headSpot); scene.add(headSpot.target); }
@@ -3813,7 +3850,7 @@ const sfMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, u
       p.xz = uCam.xz + mod(p.xz - uCam.xz + A * .5, A) - A * .5;
       p.y = uCam.y - 6. + H - mod(seed.y * H + uT * (1.1 + seed.w * .9), H);
       vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
-      gl_PointSize = (.06 + seed.w * .07) * uScale / -mv.z; vA = step(seed.x, uInt) * clamp(-mv.z / 2., 0., 1.); }`,
+      gl_PointSize = min((.06 + seed.w * .07) * uScale / max(-mv.z, .5), 40.); vA = step(seed.x, uInt) * clamp(-mv.z / 2., 0., 1.); }`,
   fragmentShader: 'uniform sampler2D uMap; varying float vA; void main(){ vec4 t = texture2D(uMap, gl_PointCoord); gl_FragColor = vec4(vec3(.96,.98,1.), t.a * vA * .9); if (gl_FragColor.a < .02) discard; }' });
 const snowfall = new THREE.Points(sfGeo, sfMat); snowfall.frustumCulled = false; snowfall.renderOrder = 7; scene.add(snowfall);
 function updSnowfall() {
@@ -3882,7 +3919,9 @@ function carTracks(c, dt) {
   if (!c.ground || Math.abs(c.x - P.x) + Math.abs(c.z - P.z) > 140) return; const sp = speedOf(c); if (sp < .8) return;
   if (!c.tumble) addTracks(c);
   const L = sp * dt * .55 + .25;
-  for (let k = 2; k < 4; k++) { if (c.wheelOff[k]) continue; const [wx, wz] = toWorld(c, ...c.wheelsL[k]); stamp(wx, wz, .15, L, c.yaw + (c.skid ? Math.atan2(c.vx, c.vz) - c.yaw : 0), .06, c.skid ? .6 : .35, 1); }
+  for (let k = 2; k < 4; k++) { if (c.wheelOff[k]) continue; const [wx, wz] = toWorld(c, ...c.wheelsL[k]); stamp(wx, wz, .3, L, c.yaw + (c.skid ? Math.atan2(c.vx, c.vz) - c.yaw : 0), .3, c.skid ? .6 : .45, 1); }
+  // v10.4: the whole car pushes snow away: driving through a yard leaves a visible packed path
+  stamp(c.x, c.z, c.T.W * .42, L, c.yaw, .62, .18, 1);
   if (c.skid && Math.random() < .5) { const [wx, wz] = toWorld(c, c.wheelsL[2][0], c.wheelsL[2][1]); chunk(wx, .3, wz, rand(-2, 2), rand(1, 3), rand(-2, 2), 0xeef3fa, .1, .6); }
 }
 
@@ -4662,7 +4701,7 @@ function initLife2() {
 function nearBusker() { return busker && !busker.dead && !busker.removed && !P.car && Math.hypot(busker.x - P.x, busker.z - P.z) < 2.6 ? busker : null; }
 function donateBusker() {
   if (S.money < 50) return toast('Нет даже полтинника…', 'bad', 1500);
-  S.money -= 50; busker.paid++; updHud(); sfx('cash'); hype(2, 'fan');
+  S.money -= 50; busker.paid++; updHud(); sfx('cash'); hype(2, 'fan'); chEvent('donate');
   bubble(busker, pick(['Спасибо, брат! 🎸', 'Для тебя — хит!', 'Мелстрой, ты легенда!', 'На струны хватит!']), 2.2);
   if (busker.paid === 5) { toast('🎸 Музыкант посвятил тебе песню. Респект района <b>+</b>', 'good', 2600); hype(8, 'fan'); }
 }
@@ -5162,16 +5201,17 @@ function updRace(dt) {
 }
 
 /* =================== v9: tyre tracks in the snow (ribbon decals with tread) =================== */
-// v10.3: a rut pressed into snow — packed bluish snow, tread lugs, white raised edges (not a grey stripe)
+// v10.4: a real rut — snow pushed aside into white berms, a shadowed groove, packed grey-blue bottom with tread lugs
 const treadTex = canvasTex(64, 128, g => {
   g.clearRect(0, 0, 64, 128);
   const base = g.createLinearGradient(0, 0, 64, 0);
-  base.addColorStop(0, 'rgba(255,255,255,0)'); base.addColorStop(.07, 'rgba(250,252,255,.95)'); base.addColorStop(.16, 'rgba(160,178,198,.9)');
-  base.addColorStop(.3, 'rgba(196,210,226,.85)'); base.addColorStop(.7, 'rgba(196,210,226,.85)'); base.addColorStop(.84, 'rgba(160,178,198,.9)'); base.addColorStop(.93, 'rgba(250,252,255,.95)'); base.addColorStop(1, 'rgba(255,255,255,0)');
+  base.addColorStop(0, 'rgba(255,255,255,0)'); base.addColorStop(.06, 'rgba(255,255,255,.95)'); base.addColorStop(.13, 'rgba(236,242,250,1)');
+  base.addColorStop(.17, 'rgba(78,92,116,1)'); base.addColorStop(.26, 'rgba(118,132,154,1)'); base.addColorStop(.74, 'rgba(132,146,166,1)');
+  base.addColorStop(.83, 'rgba(160,174,194,1)'); base.addColorStop(.87, 'rgba(250,252,255,1)'); base.addColorStop(.94, 'rgba(255,255,255,.95)'); base.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = base; g.fillRect(0, 0, 64, 128);
-  g.fillStyle = 'rgba(120,140,165,.75)';
-  for (let y = 0; y < 128; y += 16) { g.beginPath(); g.moveTo(10, y); g.lineTo(30, y + 8); g.lineTo(30, y + 13); g.lineTo(10, y + 5); g.fill(); g.beginPath(); g.moveTo(54, y); g.lineTo(34, y + 8); g.lineTo(34, y + 13); g.lineTo(54, y + 5); g.fill(); }
-  g.fillStyle = 'rgba(255,255,255,.35)'; for (let y = 4; y < 128; y += 16) { g.fillRect(12, y + 7, 16, 2); g.fillRect(36, y + 7, 16, 2); }
+  g.fillStyle = 'rgba(52,62,82,.85)';
+  for (let y = 0; y < 128; y += 16) { g.beginPath(); g.moveTo(14, y); g.lineTo(31, y + 7); g.lineTo(31, y + 12); g.lineTo(14, y + 5); g.fill(); g.beginPath(); g.moveTo(50, y); g.lineTo(33, y + 7); g.lineTo(33, y + 12); g.lineTo(50, y + 5); g.fill(); }
+  g.fillStyle = 'rgba(200,212,228,.55)'; for (let y = 3; y < 128; y += 16) { g.fillRect(16, y + 8, 13, 2); g.fillRect(35, y + 8, 13, 2); }
 }, false);
 treadTex.wrapT = THREE.RepeatWrapping;
 function makeTrackBuf(N, life) {
@@ -5187,7 +5227,7 @@ function makeTrackBuf(N, life) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBorn; attribute float aShade; uniform float uT; varying float vFade; varying float vShade;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFade = clamp(1. - (uT - aBorn) / ${life.toFixed(1)}, 0., 1.); vShade = aShade;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade; varying float vShade;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.55, .56, .6), vShade); diffuseColor.a *= vFade * (.8 + vShade * .2);');
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.5, .5, .52), vShade); diffuseColor.a *= vFade;');
   };
   m.customProgramCacheKey = () => 'tracks';
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.receiveShadow = false; scene.add(mesh);
@@ -5208,7 +5248,7 @@ function addTracks(c) {
   const pl = c === P.car, B = pl ? TRK.pl : TRK.npc;
   if (!pl && Math.abs(c.x - P.x) + Math.abs(c.z - P.z) > 75) { c.trk = null; return; }
   if (!c.trk) c.trk = [null, null, null, null];
-  const w = .24 * ((c.T.wr || .37) / .37), steer = Math.abs(c.steer) > .3 || c.skid;
+  const w = .3 * ((c.T.wr || .37) / .37), steer = Math.abs(c.steer) > .3 || c.skid;
   for (let k = 0; k < 4; k++) {
     if (c.wheelOff[k]) { c.trk[k] = null; continue; }
     if (k < 2 && !steer && !pl) { c.trk[k] = null; continue; } // front wheels follow the rear ones when going straight
@@ -5634,8 +5674,172 @@ function initRoundabouts() {
     addBox(cx - 2.3, cx + 2.3, cz - 2.3, cz + 2.3, 3.2);
   }
 }
+/* =================== v10.4: THINGS TO DO — gifts, stunt jumps, fans, stream challenges, living NPCs =================== */
+// a seeded random so hidden gifts are in the same places every time you play
+function seeded(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+const BUSY_ROLES = ['busker', 'thief', 'lookalike', 'crash', 'copfoot', 'hater'];
+const freePed = o => o.kind === 'ped' && !o.dead && !o.hidden && o.state === 'walk' && !o.keep && !BUSY_ROLES.includes(o.role);
+/* ---------- 30 hidden golden gifts ---------- */
+const GIFTS = [], GIFT_N = 30;
+let giftMesh = null;
+function initGifts() {
+  const r = seeded(2026), spots = [];
+  for (let k = 0; k < 600 && spots.length < GIFT_N; k++) {
+    const n = NAV[Math.floor(r() * NAV.length)], x = n.x + (r() - .5) * 6, z = n.z + (r() - .5) * 6;
+    if (pointBlocked(x, z) || rampY(x, z) > 0 || spots.some(s => Math.hypot(s.x - x, s.z - z) < 40)) continue;
+    spots.push({ x, z, id: spots.length });
+  }
+  for (const s of (POI.park2 ? [POI.park2] : [])) spots[0] && (spots[0].x = s.x + 4, spots[0].z = s.z + 4);
+  // a gold box with a red ribbon cross and a bow (one merged geometry with vertex colours)
+  const B = new GeoBatch(), cols = [], add = (c) => { while (cols.length / 3 < B.p.length / 3) cols.push(...c); };
+  B.box(-.35, .35, 0, .55, -.35, .35); add([1, .78, .16]);
+  B.box(-.08, .08, -.005, .565, -.36, .36); add([.85, .08, .1]); B.box(-.36, .36, -.005, .565, -.08, .08); add([.85, .08, .1]);
+  B.box(-.16, -.02, .56, .7, -.05, .05); add([.9, .1, .12]); B.box(.02, .16, .56, .7, -.05, .05); add([.9, .1, .12]);
+  const box = new THREE.BufferGeometry(); box.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3)); box.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3)); box.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); box.setIndex(B.idx); box.translate(0, -.3, 0);
+  const gold = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .55, roughness: .35, emissive: 0x442200, emissiveIntensity: .5 });
+  giftMesh = new THREE.InstancedMesh(box, gold, GIFT_N); giftMesh.castShadow = true; giftMesh.frustumCulled = false; scene.add(giftMesh);
+  for (const s of spots) GIFTS.push({ ...s, got: (S.gifts || []).includes(s.id) });
+}
+const _gm = new THREE.Matrix4(), _gq = new THREE.Quaternion(), _gy = V3(0, 1, 0), _gs = V3(1, 1, 1);
+function updGifts(dt) {
+  if (!giftMesh) return; let i = 0;
+  for (const g of GIFTS) {
+    if (g.got) continue;
+    const y = groundY(g.x, g.z) + .7 + Math.sin(GT.t * 2 + g.id) * .12;
+    _gq.setFromAxisAngle(_gy, GT.t * 1.5 + g.id); _gm.compose(_gv.set(g.x, y, g.z), _gq, _gs); giftMesh.setMatrixAt(i++, _gm);
+    const d = Math.abs(g.x - P.x) + Math.abs(g.z - P.z);
+    if (d < 70 && !P.inside) lg(g.x, y + .2, g.z, 0xffd54f, 1.6 + Math.sin(GT.t * 4 + g.id) * .4, .7);
+    if (d < (P.car ? 3 : 1.7) && !P.inside && !P.dead) {
+      g.got = true; S.gifts = S.gifts || []; S.gifts.push(g.id); const n = S.gifts.length, v = n === GIFT_N ? 25000 : n % 10 === 0 ? 5000 : 500;
+      S.money += v; updHud(); sfx('cash'); hype(5, 'fan'); chEvent('gift');
+      toast(`🎁 Подарок <b>${n}/${GIFT_N}</b> · +${fmt(v)} ₽${n === GIFT_N ? ' · ВСЕ НАЙДЕНЫ!' : ''}`, 'good', 2400);
+      if (n % 10 === 0) chatMsg(pick(['НАШЁЛ ' + n + ' ПОДАРКОВ!!!', 'кладоискатель 🎁', 'дед мороз завидует']), 'hot');
+      save();
+    }
+  }
+  giftMesh.count = i; giftMesh.instanceMatrix.needsUpdate = true;
+}
+const _gv = V3();
+
+/* ---------- unique stunt jumps (every ramp in the city) ---------- */
+const jump = { on: false, t: 0, x: 0, z: 0, ramp: -1, top: 0 };
+function updStunts(dt) {
+  const c = P.car; if (!c || c.dead) { jump.on = false; return; }
+  const ri = ramps.findIndex(r => c.x > r.x0 && c.x < r.x1 && c.z > r.z0 && c.z < r.z1);
+  if (ri >= 0 && c.ground) { jump.lastR = ri; jump.lastT = GT.t; }
+  if (!jump.on && !c.ground && GT.t - (jump.lastT || -9) < .5 && speedOf(c) > 12) { jump.on = true; jump.t = 0; jump.x = c.x; jump.z = c.z; jump.ramp = jump.lastR; jump.top = c.y; }
+  if (jump.on) {
+    jump.t += dt; jump.top = Math.max(jump.top, c.y);
+    if (c.ground || c.tumble && jump.t > 3) {
+      jump.on = false; const dist = Math.hypot(c.x - jump.x, c.z - jump.z);
+      if (jump.t > .55 && dist > 8) {
+        chEvent('jump', dist); S.stunts = S.stunts || [];
+        if (!S.stunts.includes(jump.ramp) && dist > 14) { S.stunts.push(jump.ramp); S.money += 1500; updHud(); sfx('cash'); hype(12, 'fan'); areaTitle('УНИКАЛЬНЫЙ ПРЫЖОК! ' + S.stunts.length + '/' + ramps.length); toast(`🚀 ${dist.toFixed(0)} м, высота ${(jump.top).toFixed(1)} м · <b>+1 500 ₽</b>`, 'good', 2600); chatMsg(pick(['ПОЛЁТ НОРМАЛЬНЫЙ 🚀', 'КАСКАДЁР', 'ВОТ ЭТО ПРЫЖОК']), 'hot'); save(); }
+        else toast(`🚀 Прыжок ${dist.toFixed(0)} м · ${jump.t.toFixed(1)} с в воздухе`, '', 1600);
+      }
+    }
+  }
+}
+
+/* ---------- fans who want a selfie ---------- */
+let fanT = 25, fan = null;
+function updFans(dt) {
+  if (P.car || P.inside || P.dead || S.wanted > 0 || CS.on) { if (fan && !fan.c.removed) { fan.c.state = 'walk'; fan.c.keep = false; } fan = null; return; }
+  if (fan) {
+    const c = fan.c; fan.t -= dt;
+    if (c.removed || c.dead || c.downT > 0) { fan = null; return; }
+    const d = Math.hypot(c.x - P.x, c.z - P.z);
+    if (!fan.done && d > 1.6) { c.state = 'goto'; c.goto = { x: P.x, z: P.z }; c.goSp = 3.4; }
+    else if (!fan.done) { c.state = 'actor'; c.actMode = 'wave'; c.yaw = Math.atan2(P.x - c.x, P.z - c.z); if (!fan.asked) { fan.asked = true; bubble(c, pick(['Мелстрой!!! Можно селфи?!', 'Это же ты! Сфоткаемся?', 'Брат, фотку для мамы!']), 3); } }
+    if (fan.t <= 0 || (fan.done && fan.t < -3)) { if (!fan.done) bubble(c, 'Эх… зазнался', 1.6); c.state = 'walk'; c.keep = false; fan = null; }
+    return;
+  }
+  fanT -= dt; if (fanT > 0) return; fanT = rand(30, 55);
+  const c = chars.find(o => freePed(o) && Math.hypot(o.x - P.x, o.z - P.z) > 7 && Math.hypot(o.x - P.x, o.z - P.z) < 28);
+  if (!c) { fanT = 4; return; } c.keep = true; fan = { c, t: 18, asked: false, done: false };
+  bubble(c, 'ААА! МЕЛСТРОЙ!', 1.8);
+}
+function nearFan() { return fan && fan.asked && !fan.done && !fan.c.removed && Math.hypot(fan.c.x - P.x, fan.c.z - P.z) < 2.4 ? fan : null; }
+function doSelfie() {
+  const f = fan; if (!f) return; f.done = true; f.t = 0; const c = f.c;
+  c.actMode = 'phone'; c.h.phoneOn = true; P.yaw = Math.atan2(c.x - P.x, c.z - P.z) + Math.PI * .8;
+  $('#fade').style.transition = 'opacity .08s'; $('#fade').style.background = '#fff'; $('#fade').style.opacity = .85; sfx('click');
+  setTimeout(() => { $('#fade').style.opacity = 0; setTimeout(() => { $('#fade').style.transition = ''; $('#fade').style.background = ''; }, 120); }, 110);
+  const don = Math.random() < .45 ? irand(1, 5) * 100 : 0; S.subs += irand(20, 80); hype(6, 'fan'); chEvent('selfie');
+  if (don) { S.money += don; updHud(); sfx('cash'); }
+  bubble(c, don ? `Спасибо!!! Держи ${don} ₽ на стрим!` : pick(['Спасибо! Выложу в сторис!', 'Мама не поверит!', 'Лучший день в жизни!']), 2.4);
+  toast(`🤳 Селфи с фанатом${don ? ` · донат <b>+${don} ₽</b>` : ''}`, 'good', 1800);
+  setTimeout(() => { if (!c.removed) { c.h.phoneOn = false; c.state = 'walk'; c.keep = false; } }, 2500);
+}
+
+/* ---------- stream challenges: always one goal on screen ---------- */
+const CHALLENGES = [
+  { t: 'Разгонись до 150 км/ч', k: 'speed', n: 150, r: 800 },
+  { t: 'Сделай 2 селфи с фанатами', k: 'selfie', n: 2, r: 600 },
+  { t: 'Прыгни на машине на 20+ м', k: 'jump', n: 20, r: 1200 },
+  { t: 'Дрифти 3 секунды подряд', k: 'drift', n: 3, r: 900 },
+  { t: 'Найди золотой подарок 🎁', k: 'gift', n: 1, r: 700 },
+  { t: 'Задонать уличному музыканту', k: 'donate', n: 1, r: 300 },
+  { t: 'Перекуси в любой кафешке', k: 'eat', n: 1, r: 300 },
+  { t: 'Проедь 2 км за рулём', k: 'drive', n: 2000, r: 700 },
+  { t: 'Пробудь 40 с со звездой розыска', k: 'wanted', n: 40, r: 1000 },
+  { t: 'Купи что-нибудь в 3 разных магазинах', k: 'shop', n: 3, r: 900 },
+];
+const chEl = (() => { const e = document.createElement('div'); e.id = 'chall'; document.body.appendChild(e); return e; })();
+let chProg = 0, chDrift = 0, chShops = new Set();
+function chCur() { return CHALLENGES[(S.chIdx || 0) % CHALLENGES.length]; }
+function chShow() { const c = chCur(); const pr = c.k === 'speed' || c.k === 'jump' ? '' : ` ${Math.min(c.n, Math.floor(chProg))}/${c.n}`; chEl.innerHTML = `<b>📺 Челлендж:</b> ${c.t}<span>${c.k === 'drive' ? ` ${(chProg / 1000).toFixed(1)}/2 км` : c.k === 'wanted' ? ` ${Math.floor(chProg)}/40 с` : pr}</span>`; }
+function chEvent(k, v = 1) {
+  const c = chCur(); if (c.k !== k) return;
+  if (k === 'jump' || k === 'speed') { if (v >= c.n) chProg = c.n; } else chProg += v;
+  if (chProg >= c.n) { S.chIdx = (S.chIdx || 0) + 1; chProg = 0; chShops.clear(); S.money += c.r; updHud(); sfx('cash'); hype(10, 'fan'); toast(`📺 Челлендж выполнен: <b>${c.t}</b> · +${fmt(c.r)} ₽`, 'good', 2800); chatMsg(pick(['ЧЕЛЛЕНДЖ ВЫПОЛНЕН ✅', 'КРАСАВА', 'изи для Мелстроя']), 'hot'); save(); }
+  chShow();
+}
+let chT = 0;
+function updChallenges(dt) {
+  chEl.style.display = playing && !CS.on && !P.inside ? '' : 'none';
+  const c = P.car; chT += dt;
+  if (c && !c.dead) { const sp = speedOf(c) * 3.6; if (sp >= 150) chEvent('speed', sp); if (chCur().k === 'drive') { chProg += speedOf(c) * dt; if (chProg >= 2000) chEvent('drive', 0); } if (c.skid && sp > 25) { chDrift += dt; if (chDrift >= 3) { chEvent('drift', 3); chDrift = 0; } } else chDrift = 0; }
+  if (S.wanted > 0 && chCur().k === 'wanted') { chProg += dt; if (chProg >= 40) chEvent('wanted', 0); }
+  if (chT > .5) { chT = 0; chShow(); }
+}
+
+/* ---------- living NPCs: they chat in pairs, go into buildings and come out of them ---------- */
+const TALK = [['Слышал, Мелстрой опять раздаёт деньги?', 'Да ладно! Где?!'], ['Холодрыга сегодня…', 'А завтра ещё хуже обещают'], ['Цены на шаурму видел?', 'Ашот совсем обнаглел'], ['Ты на стрим вчера заходил?', 'Конечно! Донатил даже'],
+  ['Гоша опять гелик чинит', 'Он его уже третий раз чинит'], ['Пойдём на каток?', 'Я на льду как корова'], ['Говорят, на окраине трамплины поставили', 'Опять каскадёры понаедут'], ['Мент вчера гуся задержать пытался', 'И как?', 'Гусь победил']];
+let talkT = 8, doorT = 3;
+function updNpcLife(dt) {
+  talkT -= dt;
+  if (talkT <= 0) {
+    talkT = rand(10, 18);
+    const ws = chars.filter(c => freePed(c) && Math.hypot(c.x - P.x, c.z - P.z) < 60);
+    for (const a of ws) {
+      const b = ws.find(o => o !== a && Math.hypot(o.x - a.x, o.z - a.z) < 7); if (!b) continue;
+      const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, ang = Math.atan2(b.x - a.x, b.z - a.z), L = pick(TALK), dur = rand(10, 16);
+      for (const [c, sgn] of [[a, -1], [b, 1]]) { c.state = 'goto'; c.goto = { x: mx + Math.sin(ang) * .75 * sgn, z: mz + Math.cos(ang) * .75 * sgn }; c.goSp = 1.6; c.keep = true; c.onArrive = () => { c.state = 'actor'; c.actMode = 'talk'; c.yaw = Math.atan2(mx - c.x, mz - c.z); }; }
+      L.forEach((line, k) => setTimeout(() => { const c = k % 2 ? b : a; if (!c.removed && !c.dead && c.state === 'actor') bubble(c, line, 2.6); }, 1500 + k * 2800));
+      setTimeout(() => { for (const c of [a, b]) if (!c.removed && !c.dead && c.state === 'actor') { c.state = 'walk'; c.keep = false; } }, dur * 1000);
+      break;
+    }
+  }
+  doorT -= dt;
+  if (doorT <= 0) {
+    doorT = rand(2.5, 5);
+    // someone goes home or into a shop…
+    const c = chars.find(o => freePed(o) && Math.hypot(o.x - P.x, o.z - P.z) > 14 && Math.hypot(o.x - P.x, o.z - P.z) < 70 && Math.random() < .5);
+    if (c) { const d = doors.find(d => d.kind !== 'none' && d.kind !== 'mansion' && Math.hypot(d.x - c.x, d.z - c.z) < 12); if (d) { c.state = 'goto'; c.goto = { x: d.x - d.nx * .5, z: d.z - d.nz * .5 }; c.goSp = 1.8; c.keep = true; c.onArrive = () => removeChar(c); } }
+    // …and someone else comes out of a door
+    const near = doors.filter(d => d.kind !== 'none' && d.kind !== 'mansion' && Math.hypot(d.x - P.x, d.z - P.z) > 15 && Math.hypot(d.x - P.x, d.z - P.z) < 55);
+    if (near.length && chars.filter(c => c.kind === 'ped').length < (isMobile ? 26 : 36)) {
+      const d = pick(near), n = spawnChar('ped', d.x - d.nx * .3, d.z - d.nz * .3); n.yaw = Math.atan2(d.nx, d.nz);
+      let best = 0, bd = 1e9; NAV.forEach((v, i) => { const q = Math.hypot(v.x - d.x, v.z - d.z); if (q < bd) { bd = q; best = i; } }); n.node = n.target = best;
+    }
+  }
+}
+function updFun(dt) { if (!playing) return; updGifts(dt); updStunts(dt); updFans(dt); updChallenges(dt); updNpcLife(dt); }
 /* =================== START =================== */
-storyPOI(); initDoorMarkers(); initRoadStuff(); initProps(); initLampPools(); initPickups(); initWinter(); initBirds(); initLife2(); initGarage(); initEvents(); initRace(); initBusStops(); initCityStuff(); initCritters(); initCitySigns(); initSkyline(); initRoundabouts();
+storyPOI(); initDoorMarkers(); initRoadStuff(); initProps(); initLampPools(); initPickups(); initWinter(); initBirds(); initLife2(); initGarage(); initEvents(); initRace(); initBusStops(); initCityStuff(); initCritters(); initCitySigns(); initSkyline(); initRoundabouts(); initGifts();
 upgradeMats(city);
 buildPlayerModel();
 function enterInteriorNow(d) { const I = interiors[d.id] || buildInterior(d); P.inside = I; P.x = I.X; P.z = I.Z + 2; P.yaw = Math.PI; camYaw = Math.PI; setIndoor(true); }
@@ -5651,9 +5855,19 @@ requestAnimationFrame(frame);
 // loading: textures + shader pre-compile, then enable the play button
 const playBtn = $('#play'), progEl = $('#prog i'), loadEl = $('#load');
 let readyDone = false;
+// v10.4: draw everything once (day and night, nothing culled) into a tiny target, so the phone's driver builds every shader
+// variant during loading instead of freezing the first time you look at the tree, a garland or a new car
+function warmup() {
+  try {
+    const rt = new THREE.WebGLRenderTarget(64, 64), culled = [], t0 = TOD.t;
+    scene.traverse(o => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
+    for (const t of [12 / 24, 22 / 24]) { TOD.t = t; updEnv(0, true); renderer.setRenderTarget(rt); renderer.render(scene, camera); }
+    renderer.setRenderTarget(null); for (const o of culled) o.frustumCulled = true; TOD.t = t0; rt.dispose();
+  } catch (e) { console.warn('warmup', e); }
+}
 function setProg(k, txt) { progEl.style.width = Math.round(k * 100) + '%'; if (txt) loadEl.textContent = txt; }
 function ready() { if (readyDone) return; readyDone = true; setProg(1, ''); playBtn.disabled = false; playBtn.textContent = S.story > 0 ? '▶ ПРОДОЛЖИТЬ' : '▶ ИГРАТЬ'; $('#prog').style.opacity = 0; loadEl.textContent = ''; }
-const loadPoll = setInterval(() => { const k = texTotal ? 1 - texPending / texTotal : 1; setProg(k * .8, `Текстуры ${Math.round(k * 100)}%`); if (texPending <= 0) { clearInterval(loadPoll); setProg(.85, 'Готовим шейдеры…'); const fin = () => { updEnv(0, true); ready(); }; (renderer.compileAsync ? renderer.compileAsync(scene, camera).then(fin, fin) : fin()); } }, 120);
+const loadPoll = setInterval(() => { const k = texTotal ? 1 - texPending / texTotal : 1; setProg(k * .8, `Текстуры ${Math.round(k * 100)}%`); if (texPending <= 0) { clearInterval(loadPoll); setProg(.85, 'Готовим шейдеры…'); const fin = () => { warmup(); updEnv(0, true); ready(); }; (renderer.compileAsync ? renderer.compileAsync(scene, camera).then(fin, fin) : fin()); } }, 120);
 setTimeout(ready, 15000);
 if (S.story > 0 || S.money !== 300) $('#reset').style.display = '';
 $('#play').onclick = () => {
@@ -5668,4 +5882,4 @@ $('#tSet').onclick = () => titleSettings();
   let ti = 0; const tipEl = $('#tTip'); setInterval(() => { if ($('#title').style.display === 'none') return; ti = (ti + 1) % TIPS.length; tipEl.textContent = TIPS[ti]; }, 4500);
   $('#tSave').textContent = S.story > 0 ? `Сохранение: миссия ${Math.min(S.story + 1, MISSIONS.length)}/${MISSIONS.length} · ₽ ${fmt(S.money)}` : 'Новая игра'; }
 $('#reset').onclick = () => { if (confirm('Стереть сохранение и начать заново?')) { localStorage.removeItem('gm2save'); location.reload(); } };
-window.__gm = { BILLBOARDS, ROUNDS, police, openShop, ramps, camBlocked, setCamYaw: v => { camYaw = v; }, SHOPFAC, citySigns, skyline, doorAnim: () => doorAnim, critters, STOPS, mini, startMinibus, ACHS, offerBribe, scene, RACE, startRace, nearRaceStart, garageMenu, setNeon, ROADWORK, job2, startCourier, startJanitor, hitPanels, dent, EV: { evCrash, evFight, evCopChase, evBabki, evDrunkSanta, evWrongArrest, evCopCrash }, SCENES, get amb() { return amb; }, cycleWeapon, GPS, openBigMap, closeBigMap, GARAGE, makeCar, groundY, unflipCar, startTumble, get camera() { return camera; }, P, S, cars, chars, props, doors, POI, TOD, step, renderFrame, enterCar, exitCar, enterInterior, leaveInterior, spawnChar, spawnTraffic, addWanted, input, explosion, knockPlayer, humans, get FPS() { return FPS; }, get mission() { return RT.run; }, runMission, CS, RT, MISSIONS, get kidHits() { return kidHits; }, set kidHits(v) { kidHits = v; }, get heli() { return heli; }, setCam(y, p) { camYaw = y; camPitch = p; }, render() { for (let i = 0; i < 40; i++) updCamera(.05); renderFrame(0); }, get playing() { return playing; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; } };
+window.__gm = { GIFTS, nearFan, doSelfie, chCur, getFan: () => fan, setFanT: v => { fanT = v; }, lgPts, renderer, BILLBOARDS, ROUNDS, police, openShop, ramps, camBlocked, setCamYaw: v => { camYaw = v; }, SHOPFAC, citySigns, skyline, doorAnim: () => doorAnim, critters, STOPS, mini, startMinibus, ACHS, offerBribe, scene, RACE, startRace, nearRaceStart, garageMenu, setNeon, ROADWORK, job2, startCourier, startJanitor, hitPanels, dent, EV: { evCrash, evFight, evCopChase, evBabki, evDrunkSanta, evWrongArrest, evCopCrash }, SCENES, get amb() { return amb; }, cycleWeapon, GPS, openBigMap, closeBigMap, GARAGE, makeCar, groundY, unflipCar, startTumble, get camera() { return camera; }, P, S, cars, chars, props, doors, POI, TOD, step, renderFrame, enterCar, exitCar, enterInterior, leaveInterior, spawnChar, spawnTraffic, addWanted, input, explosion, knockPlayer, humans, get FPS() { return FPS; }, get mission() { return RT.run; }, runMission, CS, RT, MISSIONS, get kidHits() { return kidHits; }, set kidHits(v) { kidHits = v; }, get heli() { return heli; }, setCam(y, p) { camYaw = y; camPitch = p; }, render() { for (let i = 0; i < 40; i++) updCamera(.05); renderFrame(0); }, get playing() { return playing; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; } };

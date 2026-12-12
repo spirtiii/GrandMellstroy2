@@ -409,7 +409,9 @@ function aiLane(c, dt) {
   c.thr = err > .5 ? clamp(err / 4, .25, 1) : err < -1 ? -1 : 0; c.brake = target < .3 && sp < 2 ? 1 : 0; c.hand = false;
 }
 function aiPursue(c, dt, aggressive = 1, T = null) {
-  const tc = T || P.car, tx = T && T.isPt ? T.x : tc ? tc.x + tc.vx * .6 : P.x, tz = T && T.isPt ? T.z : tc ? tc.z + tc.vz * .6 : P.z;
+  // v10.4: some cop cars aim where you will be (cut you off) instead of tailing you
+  if (c.leadK === undefined) c.leadK = Math.random() < .35 ? 1.8 : .6; const lead = c.driver === 'cop' ? c.leadK : .6;
+  const tc = T || P.car, tx = T && T.isPt ? T.x : tc ? tc.x + tc.vx * lead : P.x, tz = T && T.isPt ? T.z : tc ? tc.z + tc.vz * lead : P.z;
   const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
   let want = Math.atan2(dx, dz);
   // avoid buildings: probe

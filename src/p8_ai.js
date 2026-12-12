@@ -274,7 +274,7 @@ let gunfireT = 0, gunfireX = 0, gunfireZ = 0, bustT = 0;
 function npcShoot(c, tx, tz, d) {
   sfx(c.weapon === 'uzi' ? 'smg' : 'pistol', volAt(c.x, c.z) * .8);
   const a = V3(c.x + Math.sin(c.yaw) * .7, c.y + 1.45, c.z + Math.cos(c.yaw) * .7);
-  c.h.anim.recoil = 1;
+  c.h.anim.recoil = 1; if (c.h.anim.draw < .9) c.h.anim.draw = .9;
   const moving = P.car ? speedOf(P.car) > 8 : P.speed > 3;
   const base = c.boss ? .42 : c.kind === 'swat' ? .4 : c.kind === 'cop' ? .32 : .3;
   const hitP = base * (moving ? .55 : 1) * clamp(1.4 - d / 28, .25, 1) * (P.downT > 0 ? .5 : 1);

@@ -127,7 +127,6 @@ let noteT = 0;
 function updLife2(dt) {
   // events
   eventT -= dt;
-  if (eventT <= 0) { eventT = rand(70, 140); if (!P.inside && !CS.on && !RT.run && S.wanted === 0) startThief(); }
   if (thief) {
     const c = thief.c; thief.t -= dt;
     if (!thief.done && (c.dead || c.downT > 0)) { thiefCaught(c); c.keep = false; }

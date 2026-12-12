@@ -107,13 +107,13 @@ function evDrunkSanta() {
   s.role = 'drunk'; initRole(s); s.walkSp = .9; bubble(s, 'Хо-хо… ик… хо!', 2.5);
   return true;
 }
-const EVENTS = [['crash', evCrash, 3], ['fight', evFight, 3], ['chase', evCopChase, 2], ['babki', evBabki, 3], ['santa', evDrunkSanta, 1], ['thief', () => startThief(), 2]];
+const EVENTS = [['crash', evCrash, 3], ['fight', evFight, 3], ['chase', evCopChase, 2], ['babki', evBabki, 3], ['santa', evDrunkSanta, 1], ['thief', () => S.wanted === 0 && startThief(), 2]];
 let evT = 12;
 function updEvents(dt) {
   evT -= dt;
   if (evT <= 0) {
     evT = rand(16, 34);
-    if (!P.inside && !CS.on && !RT.run && SCENES.length < 3) { const order = [...EVENTS].sort(() => Math.random() - .5); for (const [k, fn, w] of order) if (Math.random() < w / 3 && fn()) break; }
+    if (!P.inside && !CS.on && S.wanted <= 1 && SCENES.length < 3) { const order = [...EVENTS].sort(() => Math.random() - .5); for (const [k, fn, w] of order) if (Math.random() < w / 3 && fn()) break; }
   }
   for (let i = SCENES.length - 1; i >= 0; i--) {
     const sc = SCENES[i]; sc.t += dt; const far = Math.hypot(sc.x - P.x, sc.z - P.z) > 140;

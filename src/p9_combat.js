@@ -19,6 +19,28 @@ function findTarget(range, fx, fz, ox = P.x, oz = P.z, cone = .42) {
   return best;
 }
 let curTarget = null;
+const flashMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.1, .7), transparent: true, opacity: .95, depthWrite: false, side: THREE.DoubleSide });
+const flashGeo = new THREE.ConeGeometry(.09, .4, 6, 1, true).rotateX(Math.PI / 2).translate(0, 0, .2);
+const flashM = new THREE.Mesh(flashGeo, flashMat); flashM.visible = false; flashM.renderOrder = 6; scene.add(flashM); let flashT = 0;
+function muzzleFlash(p, yaw, w) { flashM.position.copy(p); flashM.rotation.set(0, yaw, Math.random() * 6); const k = w === 'shotgun' ? 1.8 : w === 'rpg' ? 2.2 : w === 'uzi' ? 1.1 : 1; flashM.scale.set(k, k, k * rand(.8, 1.3)); flashM.visible = true; flashT = .045; }
+function tgtYaw(t) { return t ? Math.atan2(t.x - P.x, t.z - P.z) : null; }
+// spent shell casing: a tiny brass box flying to the right
+const shellGeo = new THREE.BoxGeometry(.025, .025, .06), shellMat = new THREE.MeshStandardMaterial({ color: 0xd4a537, metalness: .9, roughness: .3 }), shellMatR = new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: .5 });
+const shells = [];
+function ejectShell(yaw, red) {
+  const m = new THREE.Mesh(shellGeo, red ? shellMatR : shellMat); if (red) m.scale.set(1.6, 1.6, 1.3);
+  const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  m.position.set(P.x + Math.sin(yaw) * .45 + rx * .25, P.y + 1.42, P.z + Math.cos(yaw) * .45 + rz * .25); scene.add(m);
+  shells.push({ m, vx: rx * rand(1.5, 2.6), vy: rand(2, 3.2), vz: rz * rand(1.5, 2.6), t: 0 }); if (shells.length > 30) { scene.remove(shells[0].m); shells.shift(); }
+}
+function updShells(dt) {
+  if (flashT > 0) { flashT -= dt; if (flashT <= 0) flashM.visible = false; }
+  for (let i = shells.length - 1; i >= 0; i--) {
+    const s = shells[i]; s.t += dt; const m = s.m; s.vy -= 18 * dt; m.position.x += s.vx * dt; m.position.y += s.vy * dt; m.position.z += s.vz * dt; m.rotation.x += 14 * dt; m.rotation.y += 9 * dt;
+    const gy = groundY(m.position.x, m.position.z) + .015; if (m.position.y < gy) { m.position.y = gy; if (s.vy < -1.5) { s.vy *= -.35; s.vx *= .5; s.vz *= .5; if (Math.random() < .5) sfx('click', .12); } else { s.vy = 0; s.vx *= .8; s.vz *= .8; } }
+    if (s.t > 6) { scene.remove(m); shells.splice(i, 1); }
+  }
+}
 const rockets = [];
 function playerCombat(dt) {
   P.fireCd -= dt;
@@ -35,6 +57,8 @@ function playerCombat(dt) {
     setTimeout(() => throwSnowball('player', P.x + Math.sin(yaw) * .4, (P.car ? P.car.y + 1.5 : P.y + 1.6), P.z + Math.cos(yaw) * .4, tx, ty, tz), 180); sfx('whoosh', .3);
     input.fire = input.keys.KeyJ || false; return;
   }
+  // the weapon is on the back/hip: draw it first, the shot goes off once it's in the hand
+  if (!W.throw && S.cur !== 'fist' && !inCar && (P.h.anim.draw || 0) < .97) { P.aimT = Math.max(P.aimT, 1.1); if (tgtYaw(curTarget) !== null) P.yaw = tgtYaw(curTarget); return; }
   if (!W.melee && (S.ammo[S.cur] || 0) <= 0) { toast('Нет патронов — купи у Палыча', 'bad', 1500); S.cur = 'fist'; updHud(); P.fireCd = .5; return; }
   P.fireCd = W.rate * (inCar ? 1.3 : 1); P.aimT = 1;
   const tgt = curTarget;
@@ -49,11 +73,19 @@ function playerCombat(dt) {
     return;
   }
   S.ammo[S.cur]--; sfx(W.snd, .9); updHud(); P.h.anim.recoil = 1;
+  if (S.cur === 'shotgun') P.h.anim.pump = .5; if (S.cur === 'rpg') P.h.anim.reload = 1.3;
   gunfireT = 2.5; gunfireX = P.x; gunfireZ = P.z; addCrime('shoot', P.x, P.z);
-  camPitch = clamp(camPitch - (S.cur === 'shotgun' ? .04 : .012), -.35, 1.1); shakeT = Math.max(shakeT, S.cur === 'shotgun' ? .12 : .04);
+  // camera kick, per weapon
+  const KICK = { pistol: [.022, .006, .05], uzi: [.009, .012, .03], shotgun: [.065, .02, .16], rpg: [.09, .01, .3] }[S.cur] || [.015, .005, .04];
+  camPitch = clamp(camPitch - KICK[0], -.35, 1.1); camYaw += (Math.random() - .5) * KICK[1] * 2; shakeT = Math.max(shakeT, KICK[2]);
+  if (S.cur === 'shotgun' || S.cur === 'rpg') { P.x -= Math.sin(yaw) * (S.cur === 'rpg' ? .35 : .12); P.z -= Math.cos(yaw) * (S.cur === 'rpg' ? .35 : .12); }
+  if (!inCar && S.cur !== 'rpg') ejectShell(yaw, S.cur === 'shotgun');
   const by = inCar ? P.car.y + 1.4 : P.y + 1.45;
-  const mz = V3(P.x + Math.sin(yaw) * .8 + Math.cos(yaw) * .3, by, P.z + Math.cos(yaw) * .8 - Math.sin(yaw) * .3);
-  glowAt(mz.x, mz.y, mz.z, 0xffc046, S.cur === 'shotgun' ? 2.2 : 1.4, .05);
+  const fwd = { pistol: .85, uzi: .95, shotgun: 1.25, rpg: 1.1 }[S.cur] || .8, side = S.cur === 'rpg' ? .22 : .3;
+  const mz = V3(P.x + Math.sin(yaw) * fwd + Math.cos(yaw) * side, by + (S.cur === 'rpg' ? .2 : 0), P.z + Math.cos(yaw) * fwd - Math.sin(yaw) * side);
+  glowAt(mz.x, mz.y, mz.z, 0xffc046, S.cur === 'shotgun' ? 2.4 : S.cur === 'rpg' ? 3 : 1.4, .05); muzzleFlash(mz, yaw, S.cur);
+  if (S.cur === 'rpg') { const bx = P.x - Math.sin(yaw) * .9, bz = P.z - Math.cos(yaw) * .9; smoke(bx, by + .2, bz, 0xbdbdbd, 3, 1.4); }
+  if (S.cur === 'shotgun') smoke(mz.x, mz.y, mz.z, 0xcfcfcf, 1.2, .6);
   if (W.rocket) { fireRocket(mz, tgt, yaw); return; }
   const n = W.pellets || 1;
   for (let i = 0; i < n; i++) {

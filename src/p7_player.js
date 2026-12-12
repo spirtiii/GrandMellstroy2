@@ -36,6 +36,7 @@ function buildPlayerModel() {
   if (P.h) removeHuman(P.h);
   P.h = makeHuman({ skin: 0xe8bf98, hair: 0x15110e, hairStyle: 'quiff', face: 8, chain: true, shirt: o.shirt, pants: o.pants, stripes: o.stripes, shoe: 0xf5f5f5 }); // v10.4: Mellstroy — black quiff, beard, gold chain
   P.h.root.position.set(P.x, P.y, P.z);
+  humans.splice(humans.indexOf(P.h), 1); humans.unshift(P.h); // drawn first: never dropped when the instance buffers fill up
 }
 function knockPlayer(vx, vy, vz) {
   if (P.car || P.inside || P.dead) return;
@@ -173,4 +174,5 @@ function updPlayerFoot(dt) {
   animate(h, dt);
   if (!P.inside && !P.air) footprints(h, P.x, P.z, P.yaw, sp);
   h.root.position.set(P.x, P.y, P.z); h.root.rotation.y = P.yaw; h.visible = true; h.carMat = null;
+  if (h.rd && !(P.downT > 0) && !h.rd.on) h.rd = null; // a stale ragdoll must never draw the body somewhere else
 }

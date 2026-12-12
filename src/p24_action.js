@@ -79,4 +79,53 @@ function giveBeggar(j) {
   S.money -= 100; j.done = true; updHud(); sfx('cash'); hype(4, 'fan'); S.subs += 15;
   bubble(j.c, pick(['Дай бог тебе здоровья!', 'Спасибо, сынок!', 'Мелстрой — человек!']), 2.4); chatMsg(pick(['доброе дело 🙏', 'респект', 'красава']), '');
 }
-function updAction105(dt) { if (!playing) return; updChases(dt); updJobs(dt); }
+function updAction105(dt) { if (!playing) return; updChases(dt); updJobs(dt); updRob(dt); }
+
+/* ---------- v10.6: robberies — hold up shops, clean out flats ---------- */
+const robEl = (() => { const e = document.createElement('div'); e.id = 'robbar'; e.innerHTML = '<b></b><i><u></u></i>'; document.body.appendChild(e); return e; })();
+let rob = null;
+const ARMED = w => w && !WEAPONS[w].melee && !WEAPONS[w].throw || w === 'knife';
+function startRob(o) { if (rob) return; rob = { t: 0, ...o }; robEl.querySelector('b').textContent = o.title; robEl.style.display = 'block'; }
+function updRob(dt) {
+  if (!rob) return;
+  const r = rob, far = !P.inside || Math.hypot(P.x - r.x, P.z - r.z) > (r.range || 2.6);
+  if (far || P.dead) { robEl.style.display = 'none'; if (r.onFail) r.onFail(); rob = null; return; }
+  r.t += dt; if (r.onTick) r.onTick(r.t / r.dur, dt);
+  robEl.querySelector('u').style.width = Math.min(100, r.t / r.dur * 100) + '%';
+  if (r.t >= r.dur) { robEl.style.display = 'none'; rob = null; r.onDone(); }
+}
+const ROB_CASH = { store: 1800, pharm: 2200, cafe: 1500, bar: 2000, flowers: 1200, phone: 4500, pawn: 6000, barber: 1200, bakery: 900, sushi: 1700, pet: 1400, tech: 5000, food: 1300, clothes: 3000, cars: 8000 };
+function addRobSpots(spots, d, kind, X, Z, W, D, npcs) {
+  if (kind === 'shop' && d.shop !== 'guns' && d.shop !== 'cars') {
+    const clerk = npcs[0];
+    spots.push({ x: X + 1.6, z: Z - D / 2 + 4.1, label: 'ОГРАБИТЬ', icon: '💰', fn: () => {
+      if (d.robDay === S.day) return toast('Кассу уже вынесли сегодня. Приходи завтра', 'bad', 1800);
+      if (!ARMED(S.cur)) return toast('Кассира кулаком не напугаешь — нужен ствол', 'bad', 1800);
+      const total = Math.round((ROB_CASH[d.shop] || 1500) * rand(.7, 1.3) / 10) * 10; let got = 0, alarm = false;
+      if (clerk) { clerk.cow = true; } P.aimT = 9; sfx('scream', .7);
+      toast('💰 Держи кассира на прицеле и не уходи от кассы!', '', 2200); chatMsg(pick(['ОН ЧТО, ГРАБИТ?!', 'Мелстрой, ты куда катишься', 'ЖЕСТЬ 😱']), 'hot');
+      startRob({ title: '💰 Ограбление: ' + d.name, x: P.x, z: P.z, dur: 8, range: 3.2,
+        onTick: (k) => { P.aimT = Math.max(P.aimT, .5); const want = Math.floor(total * k / 50) * 50; if (want > got) { S.money += want - got; got = want; updHud(); } if (!alarm && k > .45 && Math.random() < .5) { alarm = true; toast('🚨 Кассир нажал тревожную кнопку!', 'bad', 1800); addWanted(1); } },
+        onDone: () => { S.money += total - got; d.robDay = S.day; updHud(); sfx('cash'); hype(15, 'kill'); addWanted(alarm ? 1 : 2); toast(`💰 Касса пуста: <b>+${fmt(total)} ₽</b> · уходи, едут менты!`, 'good', 2600); S.stats.robs = (S.stats.robs || 0) + 1; },
+        onFail: () => { if (got > 0) { addWanted(1); toast(`Убежал с ${fmt(got)} ₽`, '', 1600); } if (clerk) clerk.cow = false; } });
+    } });
+  }
+  if (kind === 'house') {
+    const loot = [
+      ['ВЫНЕСТИ ТВ', '📺', X + 1.6, Z - D / 2 + 1.3, 4, () => irand(800, 1600), 'Телевизор ушёл скупщику'],
+      ['ПОШАРИТЬ', '🍳', X + W / 2 - 1.3, Z + 1.8, 2.5, () => irand(100, 400), 'Заначка в банке из-под гречки'],
+      ['ОБЧИСТИТЬ', '📚', X - W / 2 + 1.2, Z + 1.2, 3, () => irand(200, 900), 'Конверт «на отпуск» за книгами'],
+    ];
+    const resident = npcs.find(n => n !== undefined);
+    for (const [label, icon, x, z, dur, cash, msg] of loot) {
+      const key = label;
+      spots.push({ x, z, label, icon, fn: () => {
+        d.looted = d.looted || {}; if (d.looted[key] === S.day) return toast('Тут уже пусто', '', 1200);
+        if (resident && !resident.called) { resident.called = true; resident.cow = true; toast('😱 Хозяин дома! Он звонит в полицию', 'bad', 2000); addWanted(1); }
+        startRob({ title: icon + ' ' + label, x: P.x, z: P.z, dur, range: 2.2,
+          onDone: () => { const v = cash(); d.looted[key] = S.day; S.money += v; updHud(); sfx('cash'); hype(5, 'kill'); toast(`${icon} ${msg}: <b>+${fmt(v)} ₽</b>`, 'good', 2000);
+            if (!resident && Math.random() < .3) { toast('🚪 Соседи услышали шум и вызвали полицию', 'bad', 2000); addWanted(1); } } });
+      } });
+    }
+  }
+}

@@ -1,7 +1,7 @@
 
 /* =================== HUMANS: instanced rig + procedural animation + verlet ragdoll =================== */
 const humans = [];
-const BODY_CAP = 2400, HEAD_CAP = 140;
+const BODY_CAP = 3400, HEAD_CAP = 190;
 const fabricN = Q.pbr ? TX('concrete_n.jpg', 1) : null;
 // v10.4: limbs and torso are rounded (cube pushed towards a sphere), smooth normals — no more Roblox boxes
 function roundedUnitBox(seg, kxz, ky) {

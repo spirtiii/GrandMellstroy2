@@ -117,17 +117,22 @@ const lam = c => { if (!matCache.has(c)) matCache.set(c, Q.pbr ? new THREE.MeshS
 const basic = c => { const k = 'b' + c; if (!matCache.has(k)) matCache.set(k, new THREE.MeshBasicMaterial({ color: c })); return matCache.get(k); };
 
 /* =================== SOFT PARTICLES (one draw call per pool) =================== */
+// v10.6: soft sprites are camera-facing instanced quads, not GL points (on iPad the point sprites filled with coloured noise)
+function spriteMesh(n, pos, col, al, sz, tex, additive) {
+  const g = new THREE.InstancedBufferGeometry(); g.instanceCount = n;
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('ipos', new THREE.InstancedBufferAttribute(pos, 3)); g.setAttribute('icol', new THREE.InstancedBufferAttribute(col, 3));
+  g.setAttribute('ial', new THREE.InstancedBufferAttribute(al, 1)); g.setAttribute('isz', new THREE.InstancedBufferAttribute(sz, 1));
+  const m = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, scale: { value: innerHeight / 2 } }, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    vertexShader: 'attribute vec3 ipos, icol; attribute float ial, isz; uniform float scale; varying float vA; varying vec3 vC; varying vec2 vUv; void main(){ vC = icol; vUv = position.xy + .5; vec4 mv = modelViewMatrix * vec4(ipos, 1.); float z = max(-mv.z, .6); float px = min(isz * scale / z, 90.); float W = px * z / scale * isz / max(isz, 1e-4); vA = ial * clamp((-mv.z - 1.2) / 3., 0., 1.); mv.xy += position.xy * W; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform sampler2D map; varying float vA; varying vec3 vC; varying vec2 vUv; void main(){ vec4 t = texture2D(map, vUv); float a = clamp(t.a * vA, 0., 1.); if (a < .01) discard; gl_FragColor = vec4(clamp(vC * t.rgb, 0., 4.), a); }' });
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; return mesh;
+}
 class SoftPool {
   constructor(n, tex, additive) {
     this.n = n; this.i = 0; this.life = new Float32Array(n); this.max = new Float32Array(n); this.vel = new Float32Array(n * 3); this.grow = new Float32Array(n); this.s0 = new Float32Array(n); this.a0 = new Float32Array(n);
-    const g = new THREE.BufferGeometry();
     this.pos = new Float32Array(n * 3).fill(-9999); this.col = new Float32Array(n * 3); this.al = new Float32Array(n); this.sz = new Float32Array(n);
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
-    g.setAttribute('alpha', new THREE.BufferAttribute(this.al, 1)); g.setAttribute('size', new THREE.BufferAttribute(this.sz, 1));
-    const m = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, scale: { value: innerHeight / 2 } }, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      vertexShader: 'attribute float alpha; attribute float size; attribute vec3 color; varying float vA; varying vec3 vC; uniform float scale; void main(){ vA=alpha; vC=color; vec4 mv=modelViewMatrix*vec4(position,1.); float z=-mv.z; gl_PointSize = min(size*scale/max(z,.6), 90.); vA *= clamp((z-1.2)/3., 0., 1.); gl_Position=projectionMatrix*mv; }',
-      fragmentShader: 'uniform sampler2D map; varying float vA; varying vec3 vC; void main(){ vec4 t=texture2D(map, gl_PointCoord); gl_FragColor=vec4(vC*t.rgb, t.a*vA); if(gl_FragColor.a<.01) discard; }' });
-    this.pts = new THREE.Points(g, m); this.pts.frustumCulled = false; this.pts.renderOrder = 5; scene.add(this.pts);
+    this.pts = spriteMesh(n, this.pos, this.col, this.al, this.sz, tex, additive); this.pts.renderOrder = 5; scene.add(this.pts);
   }
   emit(x, y, z, vx, vy, vz, col, size, life, alpha = 1, grow = 1) {
     const i = this.i = (this.i + 1) % this.n;
@@ -143,7 +148,7 @@ class SoftPool {
       this.vel[i * 3] *= .97; this.vel[i * 3 + 2] *= .97;
       this.sz[i] = this.s0[i] * (1 + (1 - k) * this.grow[i]); this.al[i] = this.a0[i] * Math.min(1, k * 2.5) * Math.min(1, (1 - k) * 12 + .3);
     }
-    const a = this.pts.geometry.attributes; a.position.needsUpdate = a.alpha.needsUpdate = a.size.needsUpdate = a.color.needsUpdate = true;
+    const a = this.pts.geometry.attributes; a.ipos.needsUpdate = a.ial.needsUpdate = a.isz.needsUpdate = a.icol.needsUpdate = true;
     this.pts.material.uniforms.scale.value = innerHeight * renderer.getPixelRatio() / 2 / Math.tan(camera.fov * Math.PI / 360) / 1.6;
   }
 }

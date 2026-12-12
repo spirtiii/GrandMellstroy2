@@ -240,7 +240,7 @@ function updPost() {
   if (!bloomPass) return;
   const n = TOD.night;
   bloomPass.strength = .25 + n * .32 + TOD.rain * .08; bloomPass.threshold = .92 - n * .1; bloomPass.radius = .45;
-  gradePass.uniforms.uSat.value = 1.12 - TOD.rain * .25; gradePass.uniforms.uTint.value.setRGB(1 - n * .06, 1 - n * .02, .96 + n * .08);
+  gradePass.uniforms.uSat.value = 1.12 - TOD.rain * .25 - n * .3; gradePass.uniforms.uTint.value.setRGB(1 - n * .06, 1 - n * .02, .96 + n * .08);
 }
 
 const TOD = { t: 10 / 24, speed: 1 / (20 * 60), night: 0, weather: 'clear', rain: 0, wetT: 0 };
@@ -940,17 +940,22 @@ const lam = c => { if (!matCache.has(c)) matCache.set(c, Q.pbr ? new THREE.MeshS
 const basic = c => { const k = 'b' + c; if (!matCache.has(k)) matCache.set(k, new THREE.MeshBasicMaterial({ color: c })); return matCache.get(k); };
 
 /* =================== SOFT PARTICLES (one draw call per pool) =================== */
+// v10.6: soft sprites are camera-facing instanced quads, not GL points (on iPad the point sprites filled with coloured noise)
+function spriteMesh(n, pos, col, al, sz, tex, additive) {
+  const g = new THREE.InstancedBufferGeometry(); g.instanceCount = n;
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('ipos', new THREE.InstancedBufferAttribute(pos, 3)); g.setAttribute('icol', new THREE.InstancedBufferAttribute(col, 3));
+  g.setAttribute('ial', new THREE.InstancedBufferAttribute(al, 1)); g.setAttribute('isz', new THREE.InstancedBufferAttribute(sz, 1));
+  const m = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, scale: { value: innerHeight / 2 } }, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    vertexShader: 'attribute vec3 ipos, icol; attribute float ial, isz; uniform float scale; varying float vA; varying vec3 vC; varying vec2 vUv; void main(){ vC = icol; vUv = position.xy + .5; vec4 mv = modelViewMatrix * vec4(ipos, 1.); float z = max(-mv.z, .6); float px = min(isz * scale / z, 90.); float W = px * z / scale * isz / max(isz, 1e-4); vA = ial * clamp((-mv.z - 1.2) / 3., 0., 1.); mv.xy += position.xy * W; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform sampler2D map; varying float vA; varying vec3 vC; varying vec2 vUv; void main(){ vec4 t = texture2D(map, vUv); float a = clamp(t.a * vA, 0., 1.); if (a < .01) discard; gl_FragColor = vec4(clamp(vC * t.rgb, 0., 4.), a); }' });
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; return mesh;
+}
 class SoftPool {
   constructor(n, tex, additive) {
     this.n = n; this.i = 0; this.life = new Float32Array(n); this.max = new Float32Array(n); this.vel = new Float32Array(n * 3); this.grow = new Float32Array(n); this.s0 = new Float32Array(n); this.a0 = new Float32Array(n);
-    const g = new THREE.BufferGeometry();
     this.pos = new Float32Array(n * 3).fill(-9999); this.col = new Float32Array(n * 3); this.al = new Float32Array(n); this.sz = new Float32Array(n);
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
-    g.setAttribute('alpha', new THREE.BufferAttribute(this.al, 1)); g.setAttribute('size', new THREE.BufferAttribute(this.sz, 1));
-    const m = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, scale: { value: innerHeight / 2 } }, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      vertexShader: 'attribute float alpha; attribute float size; attribute vec3 color; varying float vA; varying vec3 vC; uniform float scale; void main(){ vA=alpha; vC=color; vec4 mv=modelViewMatrix*vec4(position,1.); float z=-mv.z; gl_PointSize = min(size*scale/max(z,.6), 90.); vA *= clamp((z-1.2)/3., 0., 1.); gl_Position=projectionMatrix*mv; }',
-      fragmentShader: 'uniform sampler2D map; varying float vA; varying vec3 vC; void main(){ vec4 t=texture2D(map, gl_PointCoord); gl_FragColor=vec4(vC*t.rgb, t.a*vA); if(gl_FragColor.a<.01) discard; }' });
-    this.pts = new THREE.Points(g, m); this.pts.frustumCulled = false; this.pts.renderOrder = 5; scene.add(this.pts);
+    this.pts = spriteMesh(n, this.pos, this.col, this.al, this.sz, tex, additive); this.pts.renderOrder = 5; scene.add(this.pts);
   }
   emit(x, y, z, vx, vy, vz, col, size, life, alpha = 1, grow = 1) {
     const i = this.i = (this.i + 1) % this.n;
@@ -966,7 +971,7 @@ class SoftPool {
       this.vel[i * 3] *= .97; this.vel[i * 3 + 2] *= .97;
       this.sz[i] = this.s0[i] * (1 + (1 - k) * this.grow[i]); this.al[i] = this.a0[i] * Math.min(1, k * 2.5) * Math.min(1, (1 - k) * 12 + .3);
     }
-    const a = this.pts.geometry.attributes; a.position.needsUpdate = a.alpha.needsUpdate = a.size.needsUpdate = a.color.needsUpdate = true;
+    const a = this.pts.geometry.attributes; a.ipos.needsUpdate = a.ial.needsUpdate = a.isz.needsUpdate = a.icol.needsUpdate = true;
     this.pts.material.uniforms.scale.value = innerHeight * renderer.getPixelRatio() / 2 / Math.tan(camera.fov * Math.PI / 360) / 1.6;
   }
 }
@@ -1107,7 +1112,7 @@ function toast(html, cls = '', dur = 3200) {
 
 /* =================== HUMANS: instanced rig + procedural animation + verlet ragdoll =================== */
 const humans = [];
-const BODY_CAP = 2400, HEAD_CAP = 140;
+const BODY_CAP = 3400, HEAD_CAP = 190;
 const fabricN = Q.pbr ? TX('concrete_n.jpg', 1) : null;
 // v10.4: limbs and torso are rounded (cube pushed towards a sphere), smooth normals — no more Roblox boxes
 function roundedUnitBox(seg, kxz, ky) {
@@ -2185,21 +2190,52 @@ function spawnDebris(mesh, wm, vx, vy, vz) {
 
 /* =================== LIGHT GLOW POINTS =================== */
 const LG_N = 1100;
-const lgGeo = new THREE.BufferGeometry(); const lgPos = new Float32Array(LG_N * 3), lgCol = new Float32Array(LG_N * 3), lgSz = new Float32Array(LG_N), lgA = new Float32Array(LG_N);
-lgGeo.setAttribute('position', new THREE.BufferAttribute(lgPos, 3)); lgGeo.setAttribute('color', new THREE.BufferAttribute(lgCol, 3)); lgGeo.setAttribute('size', new THREE.BufferAttribute(lgSz, 1)); lgGeo.setAttribute('alpha', new THREE.BufferAttribute(lgA, 1));
-const lgPts = new THREE.Points(lgGeo, fireP.pts.material.clone()); lgPts.material.uniforms = { map: { value: glowTex }, scale: fireP.pts.material.uniforms.scale }; lgPts.frustumCulled = false; lgPts.renderOrder = 6; scene.add(lgPts);
+const lgPos = new Float32Array(LG_N * 3), lgCol = new Float32Array(LG_N * 3), lgSz = new Float32Array(LG_N), lgA = new Float32Array(LG_N);
+const lgPts = spriteMesh(LG_N, lgPos, lgCol, lgA, lgSz, glowTex, true); lgPts.material.uniforms.scale = fireP.pts.material.uniforms.scale; lgPts.renderOrder = 6; scene.add(lgPts); const lgGeo = lgPts.geometry;
 let lgI = 0;
 function lg(x, y, z, hex, size, a = 1) { if (lgI >= LG_N) return; const i = lgI++; lgPos[i * 3] = x; lgPos[i * 3 + 1] = y; lgPos[i * 3 + 2] = z; _c1.setHex(hex); lgCol[i * 3] = _c1.r; lgCol[i * 3 + 1] = _c1.g; lgCol[i * 3 + 2] = _c1.b; lgSz[i] = size; lgA[i] = a; }
-function flushGlow() { for (let i = lgI; i < LG_N; i++) { lgA[i] = 0; lgPos[i * 3 + 1] = -999; } lgGeo.attributes.position.needsUpdate = lgGeo.attributes.color.needsUpdate = lgGeo.attributes.size.needsUpdate = lgGeo.attributes.alpha.needsUpdate = true; lgI = 0; }
+function flushGlow() { for (let i = lgI; i < LG_N; i++) { lgA[i] = 0; lgPos[i * 3 + 1] = -999; } lgGeo.attributes.ipos.needsUpdate = lgGeo.attributes.icol.needsUpdate = lgGeo.attributes.isz.needsUpdate = lgGeo.attributes.ial.needsUpdate = true; lgI = 0; }
 const _ld = V3();
+// v10.6: light lying on the snow — headlight beams, red tail glow, lamp pools (one instanced draw call)
+const GP_N = 420, gpPos = new Float32Array(GP_N * 4), gpCol = new Float32Array(GP_N * 4); let gpI = 0;
+const beamTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'), im = x.createImageData(64, 128);
+  for (let j = 0; j < 128; j++) for (let i = 0; i < 64; i++) { const v = j / 127, u = (i - 31.5) / 31.5, w = .18 + v * .82, a = Math.max(0, 1 - Math.abs(u) / w) ** 1.6 * Math.min(1, v * 6) * (1 - v) ** 1.3 * 1.7; im.data.set([255, 255, 255, Math.min(255, a * 255)], (j * 64 + i) * 4); }
+  x.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; return t; })();
+const gpMesh = (() => {
+  const g = new THREE.InstancedBufferGeometry(); g.instanceCount = 0;
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 0, 1, -.5, 0, 1], 3)); g.setIndex([0, 2, 1, 0, 3, 2]);
+  g.setAttribute('ip', new THREE.InstancedBufferAttribute(gpPos, 4)); g.setAttribute('ic', new THREE.InstancedBufferAttribute(gpCol, 4));
+  const m = new THREE.ShaderMaterial({ uniforms: { beam: { value: beamTex }, glow: { value: glowTex } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    vertexShader: 'attribute vec4 ip, ic; varying vec4 vC; varying vec2 vUv; varying float vK; void main(){ float L = abs(ic.a), W = fract(ip.w) * 40., kind = step(0., ic.a); float yaw = floor(ip.w) / 100.; vec2 p = vec2(position.x * W, (kind > .5 ? position.z : position.z - .5) * L); float s = sin(yaw), c = cos(yaw); vec3 wp = vec3(ip.x + p.x * c + p.y * s, ip.y, ip.z - p.x * s + p.y * c); vC = vec4(ic.rgb, 1.); vK = kind; vUv = vec2(position.x + .5, position.z); gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.); }',
+    fragmentShader: 'uniform sampler2D beam, glow; varying vec4 vC; varying vec2 vUv; varying float vK; void main(){ float a = vK > .5 ? texture2D(beam, vUv).a : texture2D(glow, vUv).a; gl_FragColor = vec4(clamp(vC.rgb * a, 0., 2.), a); }' });
+  const ms = new THREE.Mesh(g, m); ms.frustumCulled = false; ms.renderOrder = 2; scene.add(ms); return ms; })();
+// kind: beam (starts at x,z and runs along yaw) or pool (centred); width up to 40, intensity folded into colour
+function gpool(x, y, z, yaw, len, wid, hex, k, beam) {
+  if (gpI >= GP_N || k < .01) return; const o = gpI++ * 4; _gpc.setHex(hex);
+  const yw = ((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  gpPos[o] = x; gpPos[o + 1] = y; gpPos[o + 2] = z; gpPos[o + 3] = Math.floor(yw * 100) + Math.min(.999, wid / 40);
+  gpCol[o] = _gpc.r * k; gpCol[o + 1] = _gpc.g * k; gpCol[o + 2] = _gpc.b * k; gpCol[o + 3] = beam ? len : -len;
+}
+const _gpc = new THREE.Color();
+function flushPools() { const g = gpMesh.geometry; g.instanceCount = gpI; g.attributes.ip.needsUpdate = g.attributes.ic.needsUpdate = true; gpI = 0; }
 function collectGlows() {
   const n = TOD.night, cx = camera.position.x, cz = camera.position.z;
+  if (n > .05 && !P.inside) {
+    const gk = Q.post ? 1 : .8;
+    for (const p of props) { if (p.t !== 'lamp' || p.broken) continue; if (Math.abs(p.x - cx) + Math.abs(p.z - cz) > 110) continue; _ld.set(0, 5.18, 1.1).applyQuaternion(p.q); gpool(p.x + _ld.x, groundY(p.x + _ld.x, p.z + _ld.z) + .05, p.z + _ld.z, 0, 11, 11, 0xffc46b, n * .55 * gk, false); }
+    for (const c of cars) {
+      if (!c.g.visible || c.dead || c.tumble || Math.abs(c.x - cx) + Math.abs(c.z - cz) > 120) continue; const T = c.T, gy = c.y + .06;
+      if (c.hl.visible) for (const sd of [-1, 1]) { const [hx, hz] = toWorld(c, sd * (T.W / 2 - .35), T.L / 2 + .2); gpool(hx, gy, hz, c.yaw + sd * .06, 17, 7, 0xfff1d0, n * .95 * gk, true); }
+      if (c.tl.visible) { const [tx, tz] = toWorld(c, 0, -T.L / 2 - .9); gpool(tx, gy, tz, c.yaw, 3.2, T.W + 1.6, 0xff1a10, n * (c.brake || c.thr < 0 ? .75 : .38) * gk, false); }
+    }
+  }
+  flushPools();
   if (n > .05) for (const p of props) { if (p.t !== 'lamp' || p.broken) continue; if (Math.abs(p.x - cx) + Math.abs(p.z - cz) > 140) continue; _ld.set(0, 5.18, 1.1).applyQuaternion(p.q); lg(p.x + _ld.x, p.y + _ld.y, p.z + _ld.z, 0xffd27a, 3.2, n * .9); }
   for (const c of cars) {
     if (!c.g.visible || c.dead || c.tumble) continue; const T = c.T, s = Math.sin(c.yaw), co = Math.cos(c.yaw);
     for (const sd of [-1, 1]) {
       const x = sd * (T.W / 2 - .32);
-      if (c.hl.visible && (n > .1 || c.driver === 'cop')) { const [hx, hz] = toWorld(c, x, T.L / 2 + .1); lg(hx, c.y + T.belt - T.hood - .23, hz, 0xfff6d5, 1.6, .3 + n * .7); }
+      if (c.hl.visible && (n > .1 || c.driver === 'cop')) { const [hx, hz] = toWorld(c, x, T.L / 2 + .1); lg(hx, c.y + T.belt - T.hood - .23, hz, 0xfff6d5, 1.1, .3 + n * .6); }
       if (c.tl.visible) { const [tx, tz] = toWorld(c, x, -T.L / 2 - .1); lg(tx, c.y + T.belt - .26, tz, 0xff2020, (c.brake || c.thr < 0 ? .45 + n * .6 : .3 + n * .4), .12 + n * .6 + (c.brake ? .25 + n * .25 : 0)); }
     }
     if (c.lights && (c.driver || c.type === 'plow')) { const on = Math.floor(GT.t * 6) % 2; const pl = c.type === 'plow' || c.type === 'dozer'; const [lx2, lz2] = toWorld(c, pl ? 0 : on ? -.3 : .3, c.lights[0].position.z); lg(lx2, c.y + T.roof + .2, lz2, pl ? 0xffa000 : on ? 0xff1744 : 0x2979ff, pl ? (on ? 3 : 1.5) : 3.5, .9); }
@@ -2243,6 +2279,7 @@ function buildPlayerModel() {
   if (P.h) removeHuman(P.h);
   P.h = makeHuman({ skin: 0xe8bf98, hair: 0x15110e, hairStyle: 'quiff', face: 8, chain: true, shirt: o.shirt, pants: o.pants, stripes: o.stripes, shoe: 0xf5f5f5 }); // v10.4: Mellstroy — black quiff, beard, gold chain
   P.h.root.position.set(P.x, P.y, P.z);
+  humans.splice(humans.indexOf(P.h), 1); humans.unshift(P.h); // drawn first: never dropped when the instance buffers fill up
 }
 function knockPlayer(vx, vy, vz) {
   if (P.car || P.inside || P.dead) return;
@@ -2380,6 +2417,7 @@ function updPlayerFoot(dt) {
   animate(h, dt);
   if (!P.inside && !P.air) footprints(h, P.x, P.z, P.yaw, sp);
   h.root.position.set(P.x, P.y, P.z); h.root.rotation.y = P.yaw; h.visible = true; h.carMat = null;
+  if (h.rd && !(P.downT > 0) && !h.rd.on) h.rd = null; // a stale ragdoll must never draw the body somewhere else
 }
 
 /* =================== CHARACTERS =================== */
@@ -3369,6 +3407,7 @@ function buildInterior(d) {
   for (const s of spots) { const m = makeMarker(s.label === 'ВЫЙТИ' ? 0xffffff : 0x29b6f6, .6); m.scale.y = .3; m.position.set(s.x, .4, s.z); grp.add(m); s.mk = m; }
   for (const n of npcs) { n.root.rotation.y = n.root.rotation.y || 0; }
   upgradeMats(grp);
+  addRobSpots(spots, d, kind, X, Z, W, D, npcs); // v10.6: robberies
   return interiors[d.id] = { grp, X, Z, W, D, spots, door: d, npcs, lampY: H - .5 };
 }
 let fadeBusy = false;
@@ -3525,7 +3564,7 @@ function openPause() {
   pzEl.innerHTML = `<div class="pw"><div class="ph"><h3>ПАУЗА</h3>
     <div class="mis"><i>${done ? 'Сюжет пройден' : `Миссия ${S.story + 1} из ${MISSIONS.length}`}</i>${done ? 'С Новым годом, Кривозаводск! 🎆' : m.t}<div class="bar"><u style="width:${Math.round(S.story / MISSIONS.length * 100)}%"></u></div></div>
     <div class="stat"><div class="st"><i>Деньги</i><b>₽ ${fmt(S.money)}</b></div><div class="st"><i>Подписчики</i><b>👥 ${fmt(S.subs)}</b></div><div class="st"><i>Здоровье</i><b>❤ ${Math.round(S.hp)}</b></div><div class="st"><i>Розыск</i><b>${'★'.repeat(S.wanted) || '—'}</b></div></div>
-    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v10.5</div></div>
+    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v10.6</div></div>
     <div class="tiles">${tiles.map(([k, ic, name, sub], i) => `<button class="t ${k === 'go' ? 'go' : ''}" data-i="${i}"><em>${ic}</em><span>${name}${sub && k !== 'go' ? `<br><small>${sub}</small>` : ''}</span></button>`).join('')}</div></div>`;
   pzEl.style.display = 'block';
   pzEl.querySelectorAll('.t').forEach(b => b.addEventListener('pointerup', e => { e.stopPropagation(); sfx('click'); const t = tiles[+b.dataset.i]; t[4](); if (pzEl.style.display === 'block' && !['go', 'map', 'ach', 'job', 'save'].includes(t[0])) openPause(); }));
@@ -3739,7 +3778,7 @@ function updCamera(dt) {
   let tx = P.x, ty = P.y + 1.6, tz = P.z;
   if (P.downT > 0 && P.h.rd) { const p = P.h.rd.pts[2].p; tx = p.x; ty = p.y + .6; tz = p.z; }
   // v10: teleport (interior, respawn, taxi…) → snap instead of flying the camera through the city
-  const jump = !camLast || Math.hypot(tx - camLast.x, tz - camLast.z) > 8 || camSnap; camSnap = false;
+  let jump = !camLast || Math.hypot(tx - camLast.x, tz - camLast.z) > 8 || camSnap; camSnap = false;
   if (!camLast) camLast = V3(); camLast.set(tx, ty, tz);
   // ragdoll body bounces: smooth the focus height a bit
   camFy = jump || !(P.downT > 0) ? ty : lerp(camFy, ty, Math.min(1, dt * 7)); ty = camFy;
@@ -3770,6 +3809,8 @@ function updCamera(dt) {
   py = Math.max(py, groundY(px, pz) + .35);
   camPos.set(px, py, pz);
   if (shakeT > 0) { shakeT -= dt; camPos.x += rand(-.3, .3) * shakeT; camPos.y += rand(-.3, .3) * shakeT; }
+  // v10.6 safety net: whatever happened, a camera far away from Мелстрой jumps back behind him
+  if (!jump && Math.hypot(camera.position.x - tx, camera.position.z - tz) > camDist + 7) jump = true;
   if (jump) camera.position.copy(camPos);
   else {
     camera.position.lerp(camPos, Math.min(1, dt * (inCar ? 12 : 18)));
@@ -3835,7 +3876,7 @@ function step(dt) {
   if (P.car) { P.x = P.car.x; P.z = P.car.z; P.y = P.car.y; }
   updProps(dt); updRockets(dt);
   updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updPart1(dt); updFun(dt); updAction105(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
-  if (P.inside) for (const n of P.inside.npcs) { n.anim.mode = 'idle'; animate(n, dt); }
+  if (P.inside) for (const n of P.inside.npcs) { n.anim.mode = n.cow ? 'cower' : 'idle'; animate(n, dt); }
   if (gunfireT > 0) gunfireT -= dt;
   if (hurtFlash > 0) { hurtFlash -= dt; if (hurtFlash <= 0) $('#flash').style.opacity = 0; }
   if (S.energy > 0) S.energy -= dt;
@@ -6089,7 +6130,56 @@ function giveBeggar(j) {
   S.money -= 100; j.done = true; updHud(); sfx('cash'); hype(4, 'fan'); S.subs += 15;
   bubble(j.c, pick(['Дай бог тебе здоровья!', 'Спасибо, сынок!', 'Мелстрой — человек!']), 2.4); chatMsg(pick(['доброе дело 🙏', 'респект', 'красава']), '');
 }
-function updAction105(dt) { if (!playing) return; updChases(dt); updJobs(dt); }
+function updAction105(dt) { if (!playing) return; updChases(dt); updJobs(dt); updRob(dt); }
+
+/* ---------- v10.6: robberies — hold up shops, clean out flats ---------- */
+const robEl = (() => { const e = document.createElement('div'); e.id = 'robbar'; e.innerHTML = '<b></b><i><u></u></i>'; document.body.appendChild(e); return e; })();
+let rob = null;
+const ARMED = w => w && !WEAPONS[w].melee && !WEAPONS[w].throw || w === 'knife';
+function startRob(o) { if (rob) return; rob = { t: 0, ...o }; robEl.querySelector('b').textContent = o.title; robEl.style.display = 'block'; }
+function updRob(dt) {
+  if (!rob) return;
+  const r = rob, far = !P.inside || Math.hypot(P.x - r.x, P.z - r.z) > (r.range || 2.6);
+  if (far || P.dead) { robEl.style.display = 'none'; if (r.onFail) r.onFail(); rob = null; return; }
+  r.t += dt; if (r.onTick) r.onTick(r.t / r.dur, dt);
+  robEl.querySelector('u').style.width = Math.min(100, r.t / r.dur * 100) + '%';
+  if (r.t >= r.dur) { robEl.style.display = 'none'; rob = null; r.onDone(); }
+}
+const ROB_CASH = { store: 1800, pharm: 2200, cafe: 1500, bar: 2000, flowers: 1200, phone: 4500, pawn: 6000, barber: 1200, bakery: 900, sushi: 1700, pet: 1400, tech: 5000, food: 1300, clothes: 3000, cars: 8000 };
+function addRobSpots(spots, d, kind, X, Z, W, D, npcs) {
+  if (kind === 'shop' && d.shop !== 'guns' && d.shop !== 'cars') {
+    const clerk = npcs[0];
+    spots.push({ x: X + 1.6, z: Z - D / 2 + 4.1, label: 'ОГРАБИТЬ', icon: '💰', fn: () => {
+      if (d.robDay === S.day) return toast('Кассу уже вынесли сегодня. Приходи завтра', 'bad', 1800);
+      if (!ARMED(S.cur)) return toast('Кассира кулаком не напугаешь — нужен ствол', 'bad', 1800);
+      const total = Math.round((ROB_CASH[d.shop] || 1500) * rand(.7, 1.3) / 10) * 10; let got = 0, alarm = false;
+      if (clerk) { clerk.cow = true; } P.aimT = 9; sfx('scream', .7);
+      toast('💰 Держи кассира на прицеле и не уходи от кассы!', '', 2200); chatMsg(pick(['ОН ЧТО, ГРАБИТ?!', 'Мелстрой, ты куда катишься', 'ЖЕСТЬ 😱']), 'hot');
+      startRob({ title: '💰 Ограбление: ' + d.name, x: P.x, z: P.z, dur: 8, range: 3.2,
+        onTick: (k) => { P.aimT = Math.max(P.aimT, .5); const want = Math.floor(total * k / 50) * 50; if (want > got) { S.money += want - got; got = want; updHud(); } if (!alarm && k > .45 && Math.random() < .5) { alarm = true; toast('🚨 Кассир нажал тревожную кнопку!', 'bad', 1800); addWanted(1); } },
+        onDone: () => { S.money += total - got; d.robDay = S.day; updHud(); sfx('cash'); hype(15, 'kill'); addWanted(alarm ? 1 : 2); toast(`💰 Касса пуста: <b>+${fmt(total)} ₽</b> · уходи, едут менты!`, 'good', 2600); S.stats.robs = (S.stats.robs || 0) + 1; },
+        onFail: () => { if (got > 0) { addWanted(1); toast(`Убежал с ${fmt(got)} ₽`, '', 1600); } if (clerk) clerk.cow = false; } });
+    } });
+  }
+  if (kind === 'house') {
+    const loot = [
+      ['ВЫНЕСТИ ТВ', '📺', X + 1.6, Z - D / 2 + 1.3, 4, () => irand(800, 1600), 'Телевизор ушёл скупщику'],
+      ['ПОШАРИТЬ', '🍳', X + W / 2 - 1.3, Z + 1.8, 2.5, () => irand(100, 400), 'Заначка в банке из-под гречки'],
+      ['ОБЧИСТИТЬ', '📚', X - W / 2 + 1.2, Z + 1.2, 3, () => irand(200, 900), 'Конверт «на отпуск» за книгами'],
+    ];
+    const resident = npcs.find(n => n !== undefined);
+    for (const [label, icon, x, z, dur, cash, msg] of loot) {
+      const key = label;
+      spots.push({ x, z, label, icon, fn: () => {
+        d.looted = d.looted || {}; if (d.looted[key] === S.day) return toast('Тут уже пусто', '', 1200);
+        if (resident && !resident.called) { resident.called = true; resident.cow = true; toast('😱 Хозяин дома! Он звонит в полицию', 'bad', 2000); addWanted(1); }
+        startRob({ title: icon + ' ' + label, x: P.x, z: P.z, dur, range: 2.2,
+          onDone: () => { const v = cash(); d.looted[key] = S.day; S.money += v; updHud(); sfx('cash'); hype(5, 'kill'); toast(`${icon} ${msg}: <b>+${fmt(v)} ₽</b>`, 'good', 2000);
+            if (!resident && Math.random() < .3) { toast('🚪 Соседи услышали шум и вызвали полицию', 'bad', 2000); addWanted(1); } } });
+      } });
+    }
+  }
+}
 /* =================== START =================== */
 storyPOI(); initDoorMarkers(); initRoadStuff(); initProps(); initLampPools(); initPickups(); initWinter(); initBirds(); initLife2(); initGarage(); initEvents(); initRace(); initBusStops(); initCityStuff(); initCritters(); initCitySigns(); initSkyline(); initRoundabouts(); initGifts(); initJobs();
 upgradeMats(city);
@@ -6134,4 +6224,4 @@ $('#tSet').onclick = () => titleSettings();
   let ti = 0; const tipEl = $('#tTip'); setInterval(() => { if ($('#title').style.display === 'none') return; ti = (ti + 1) % TIPS.length; tipEl.textContent = TIPS[ti]; }, 4500);
   $('#tSave').textContent = S.story > 0 ? `Сохранение: миссия ${Math.min(S.story + 1, MISSIONS.length)}/${MISSIONS.length} · ₽ ${fmt(S.money)}` : 'Новая игра'; }
 $('#reset').onclick = () => { if (confirm('Стереть сохранение и начать заново?')) { localStorage.removeItem('gm2save'); location.reload(); } };
-window.__gm = { CHASES, JOBS, EV2: { evCarChase }, hitDog, dogs, openWheel, woundReact, GIFTS, nearFan, doSelfie, chCur, getFan: () => fan, setFanT: v => { fanT = v; }, lgPts, renderer, BILLBOARDS, ROUNDS, police, openShop, ramps, camBlocked, setCamYaw: v => { camYaw = v; }, SHOPFAC, citySigns, skyline, doorAnim: () => doorAnim, critters, STOPS, mini, startMinibus, ACHS, offerBribe, scene, RACE, startRace, nearRaceStart, garageMenu, setNeon, ROADWORK, job2, startCourier, startJanitor, hitPanels, dent, EV: { evCrash, evFight, evCopChase, evBabki, evDrunkSanta, evWrongArrest, evCopCrash }, SCENES, get amb() { return amb; }, cycleWeapon, GPS, openBigMap, closeBigMap, GARAGE, makeCar, groundY, unflipCar, startTumble, get camera() { return camera; }, P, S, cars, chars, props, doors, POI, TOD, step, renderFrame, enterCar, exitCar, enterInterior, leaveInterior, spawnChar, spawnTraffic, addWanted, input, explosion, knockPlayer, humans, get FPS() { return FPS; }, get mission() { return RT.run; }, runMission, CS, RT, MISSIONS, get kidHits() { return kidHits; }, set kidHits(v) { kidHits = v; }, get heli() { return heli; }, setCam(y, p) { camYaw = y; camPitch = p; }, render() { for (let i = 0; i < 40; i++) updCamera(.05); renderFrame(0); }, get playing() { return playing; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; } };
+window.__gm = { gpMesh, addRobSpots, buildInterior, interiors, setIndoor, get rob() { return rob; }, CHASES, JOBS, EV2: { evCarChase }, hitDog, dogs, openWheel, woundReact, GIFTS, nearFan, doSelfie, chCur, getFan: () => fan, setFanT: v => { fanT = v; }, lgPts, renderer, BILLBOARDS, ROUNDS, police, openShop, ramps, camBlocked, setCamYaw: v => { camYaw = v; }, SHOPFAC, citySigns, skyline, doorAnim: () => doorAnim, critters, STOPS, mini, startMinibus, ACHS, offerBribe, scene, RACE, startRace, nearRaceStart, garageMenu, setNeon, ROADWORK, job2, startCourier, startJanitor, hitPanels, dent, EV: { evCrash, evFight, evCopChase, evBabki, evDrunkSanta, evWrongArrest, evCopCrash }, SCENES, get amb() { return amb; }, cycleWeapon, GPS, openBigMap, closeBigMap, GARAGE, makeCar, groundY, unflipCar, startTumble, get camera() { return camera; }, P, S, cars, chars, props, doors, POI, TOD, step, renderFrame, enterCar, exitCar, enterInterior, leaveInterior, spawnChar, spawnTraffic, addWanted, input, explosion, knockPlayer, humans, get FPS() { return FPS; }, get mission() { return RT.run; }, runMission, CS, RT, MISSIONS, get kidHits() { return kidHits; }, set kidHits(v) { kidHits = v; }, get heli() { return heli; }, setCam(y, p) { camYaw = y; camPitch = p; }, render() { for (let i = 0; i < 40; i++) updCamera(.05); renderFrame(0); }, get playing() { return playing; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; } };

@@ -107,21 +107,52 @@ function spawnDebris(mesh, wm, vx, vy, vz) {
 
 /* =================== LIGHT GLOW POINTS =================== */
 const LG_N = 1100;
-const lgGeo = new THREE.BufferGeometry(); const lgPos = new Float32Array(LG_N * 3), lgCol = new Float32Array(LG_N * 3), lgSz = new Float32Array(LG_N), lgA = new Float32Array(LG_N);
-lgGeo.setAttribute('position', new THREE.BufferAttribute(lgPos, 3)); lgGeo.setAttribute('color', new THREE.BufferAttribute(lgCol, 3)); lgGeo.setAttribute('size', new THREE.BufferAttribute(lgSz, 1)); lgGeo.setAttribute('alpha', new THREE.BufferAttribute(lgA, 1));
-const lgPts = new THREE.Points(lgGeo, fireP.pts.material.clone()); lgPts.material.uniforms = { map: { value: glowTex }, scale: fireP.pts.material.uniforms.scale }; lgPts.frustumCulled = false; lgPts.renderOrder = 6; scene.add(lgPts);
+const lgPos = new Float32Array(LG_N * 3), lgCol = new Float32Array(LG_N * 3), lgSz = new Float32Array(LG_N), lgA = new Float32Array(LG_N);
+const lgPts = spriteMesh(LG_N, lgPos, lgCol, lgA, lgSz, glowTex, true); lgPts.material.uniforms.scale = fireP.pts.material.uniforms.scale; lgPts.renderOrder = 6; scene.add(lgPts); const lgGeo = lgPts.geometry;
 let lgI = 0;
 function lg(x, y, z, hex, size, a = 1) { if (lgI >= LG_N) return; const i = lgI++; lgPos[i * 3] = x; lgPos[i * 3 + 1] = y; lgPos[i * 3 + 2] = z; _c1.setHex(hex); lgCol[i * 3] = _c1.r; lgCol[i * 3 + 1] = _c1.g; lgCol[i * 3 + 2] = _c1.b; lgSz[i] = size; lgA[i] = a; }
-function flushGlow() { for (let i = lgI; i < LG_N; i++) { lgA[i] = 0; lgPos[i * 3 + 1] = -999; } lgGeo.attributes.position.needsUpdate = lgGeo.attributes.color.needsUpdate = lgGeo.attributes.size.needsUpdate = lgGeo.attributes.alpha.needsUpdate = true; lgI = 0; }
+function flushGlow() { for (let i = lgI; i < LG_N; i++) { lgA[i] = 0; lgPos[i * 3 + 1] = -999; } lgGeo.attributes.ipos.needsUpdate = lgGeo.attributes.icol.needsUpdate = lgGeo.attributes.isz.needsUpdate = lgGeo.attributes.ial.needsUpdate = true; lgI = 0; }
 const _ld = V3();
+// v10.6: light lying on the snow — headlight beams, red tail glow, lamp pools (one instanced draw call)
+const GP_N = 420, gpPos = new Float32Array(GP_N * 4), gpCol = new Float32Array(GP_N * 4); let gpI = 0;
+const beamTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'), im = x.createImageData(64, 128);
+  for (let j = 0; j < 128; j++) for (let i = 0; i < 64; i++) { const v = j / 127, u = (i - 31.5) / 31.5, w = .18 + v * .82, a = Math.max(0, 1 - Math.abs(u) / w) ** 1.6 * Math.min(1, v * 6) * (1 - v) ** 1.3 * 1.7; im.data.set([255, 255, 255, Math.min(255, a * 255)], (j * 64 + i) * 4); }
+  x.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; return t; })();
+const gpMesh = (() => {
+  const g = new THREE.InstancedBufferGeometry(); g.instanceCount = 0;
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 0, 1, -.5, 0, 1], 3)); g.setIndex([0, 2, 1, 0, 3, 2]);
+  g.setAttribute('ip', new THREE.InstancedBufferAttribute(gpPos, 4)); g.setAttribute('ic', new THREE.InstancedBufferAttribute(gpCol, 4));
+  const m = new THREE.ShaderMaterial({ uniforms: { beam: { value: beamTex }, glow: { value: glowTex } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    vertexShader: 'attribute vec4 ip, ic; varying vec4 vC; varying vec2 vUv; varying float vK; void main(){ float L = abs(ic.a), W = fract(ip.w) * 40., kind = step(0., ic.a); float yaw = floor(ip.w) / 100.; vec2 p = vec2(position.x * W, (kind > .5 ? position.z : position.z - .5) * L); float s = sin(yaw), c = cos(yaw); vec3 wp = vec3(ip.x + p.x * c + p.y * s, ip.y, ip.z - p.x * s + p.y * c); vC = vec4(ic.rgb, 1.); vK = kind; vUv = vec2(position.x + .5, position.z); gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.); }',
+    fragmentShader: 'uniform sampler2D beam, glow; varying vec4 vC; varying vec2 vUv; varying float vK; void main(){ float a = vK > .5 ? texture2D(beam, vUv).a : texture2D(glow, vUv).a; gl_FragColor = vec4(clamp(vC.rgb * a, 0., 2.), a); }' });
+  const ms = new THREE.Mesh(g, m); ms.frustumCulled = false; ms.renderOrder = 2; scene.add(ms); return ms; })();
+// kind: beam (starts at x,z and runs along yaw) or pool (centred); width up to 40, intensity folded into colour
+function gpool(x, y, z, yaw, len, wid, hex, k, beam) {
+  if (gpI >= GP_N || k < .01) return; const o = gpI++ * 4; _gpc.setHex(hex);
+  const yw = ((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  gpPos[o] = x; gpPos[o + 1] = y; gpPos[o + 2] = z; gpPos[o + 3] = Math.floor(yw * 100) + Math.min(.999, wid / 40);
+  gpCol[o] = _gpc.r * k; gpCol[o + 1] = _gpc.g * k; gpCol[o + 2] = _gpc.b * k; gpCol[o + 3] = beam ? len : -len;
+}
+const _gpc = new THREE.Color();
+function flushPools() { const g = gpMesh.geometry; g.instanceCount = gpI; g.attributes.ip.needsUpdate = g.attributes.ic.needsUpdate = true; gpI = 0; }
 function collectGlows() {
   const n = TOD.night, cx = camera.position.x, cz = camera.position.z;
+  if (n > .05 && !P.inside) {
+    const gk = Q.post ? 1 : .8;
+    for (const p of props) { if (p.t !== 'lamp' || p.broken) continue; if (Math.abs(p.x - cx) + Math.abs(p.z - cz) > 110) continue; _ld.set(0, 5.18, 1.1).applyQuaternion(p.q); gpool(p.x + _ld.x, groundY(p.x + _ld.x, p.z + _ld.z) + .05, p.z + _ld.z, 0, 11, 11, 0xffc46b, n * .55 * gk, false); }
+    for (const c of cars) {
+      if (!c.g.visible || c.dead || c.tumble || Math.abs(c.x - cx) + Math.abs(c.z - cz) > 120) continue; const T = c.T, gy = c.y + .06;
+      if (c.hl.visible) for (const sd of [-1, 1]) { const [hx, hz] = toWorld(c, sd * (T.W / 2 - .35), T.L / 2 + .2); gpool(hx, gy, hz, c.yaw + sd * .06, 17, 7, 0xfff1d0, n * .95 * gk, true); }
+      if (c.tl.visible) { const [tx, tz] = toWorld(c, 0, -T.L / 2 - .9); gpool(tx, gy, tz, c.yaw, 3.2, T.W + 1.6, 0xff1a10, n * (c.brake || c.thr < 0 ? .75 : .38) * gk, false); }
+    }
+  }
+  flushPools();
   if (n > .05) for (const p of props) { if (p.t !== 'lamp' || p.broken) continue; if (Math.abs(p.x - cx) + Math.abs(p.z - cz) > 140) continue; _ld.set(0, 5.18, 1.1).applyQuaternion(p.q); lg(p.x + _ld.x, p.y + _ld.y, p.z + _ld.z, 0xffd27a, 3.2, n * .9); }
   for (const c of cars) {
     if (!c.g.visible || c.dead || c.tumble) continue; const T = c.T, s = Math.sin(c.yaw), co = Math.cos(c.yaw);
     for (const sd of [-1, 1]) {
       const x = sd * (T.W / 2 - .32);
-      if (c.hl.visible && (n > .1 || c.driver === 'cop')) { const [hx, hz] = toWorld(c, x, T.L / 2 + .1); lg(hx, c.y + T.belt - T.hood - .23, hz, 0xfff6d5, 1.6, .3 + n * .7); }
+      if (c.hl.visible && (n > .1 || c.driver === 'cop')) { const [hx, hz] = toWorld(c, x, T.L / 2 + .1); lg(hx, c.y + T.belt - T.hood - .23, hz, 0xfff6d5, 1.1, .3 + n * .6); }
       if (c.tl.visible) { const [tx, tz] = toWorld(c, x, -T.L / 2 - .1); lg(tx, c.y + T.belt - .26, tz, 0xff2020, (c.brake || c.thr < 0 ? .45 + n * .6 : .3 + n * .4), .12 + n * .6 + (c.brake ? .25 + n * .25 : 0)); }
     }
     if (c.lights && (c.driver || c.type === 'plow')) { const on = Math.floor(GT.t * 6) % 2; const pl = c.type === 'plow' || c.type === 'dozer'; const [lx2, lz2] = toWorld(c, pl ? 0 : on ? -.3 : .3, c.lights[0].position.z); lg(lx2, c.y + T.roof + .2, lz2, pl ? 0xffa000 : on ? 0xff1744 : 0x2979ff, pl ? (on ? 3 : 1.5) : 3.5, .9); }

@@ -20,7 +20,7 @@
 <link rel="icon" href="icon-192.png">
 <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
 <link rel="modulepreload" href="three.module.min.js">
-<link rel="modulepreload" href="game.js?v=15">
+<link rel="modulepreload" href="game.js?v=16">
 <style>
 @font-face{font-family:Rubik;font-weight:700;src:url(rubik-cyrillic-700-normal.woff2) format('woff2');unicode-range:U+0400-04FF;font-display:swap}
 @font-face{font-family:Rubik;font-weight:700;src:url(rubik-latin-700-normal.woff2) format('woff2');font-display:swap}
@@ -121,6 +121,8 @@ body.car #speedo{display:block}
 #chall b{color:#ffd54f}#chall span{color:#9be7a0;margin-left:6px}
 body:not(.playing) #chall{display:none}
 #wheel{position:fixed;inset:0;z-index:60;display:none;background:rgba(6,8,14,.72);backdrop-filter:blur(4px);grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;padding:max(20px,env(safe-area-inset-top)) 18px 20px;align-content:center}
+#robbar{position:fixed;left:50%;bottom:28vh;transform:translateX(-50%);z-index:30;display:none;background:rgba(10,14,24,.78);border:1px solid rgba(255,213,79,.4);border-radius:14px;padding:8px 14px;color:#fff;font:700 14px Rubik,sans-serif;min-width:240px;text-align:center;pointer-events:none}
+#robbar i{display:block;height:8px;border-radius:5px;background:rgba(255,255,255,.15);margin-top:6px;overflow:hidden}#robbar u{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd54f,#66bb6a)}
 #wheel button{background:rgba(255,255,255,.08);border:1.5px solid rgba(255,255,255,.18);border-radius:16px;color:#fff;padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;font:600 13px Rubik,sans-serif}
 #wheel button.cur{border-color:#ffd54f;background:rgba(255,213,79,.16)}#wheel i{font-style:normal;font-size:30px}#wheel small{color:#9be7a0}
 #lb:before,#lb:after{content:'';position:fixed;left:0;right:0;height:0;background:#000;transition:height .5s;z-index:5}
@@ -276,7 +278,7 @@ body.pc.playing.unlocked #lockHint{display:block}body.pc.cine #lockHint{display:
 <div id="pz"></div>
 <div class="scr" id="dead"><h1>ПОТРАЧЕНО</h1><p id="deadTxt"></p></div>
 <div class="scr" id="credits"><div class="roll"><h1>GRAND OF MELSTROY 2</h1>Зимнее обновление<br><br><b>Мелстрой</b> — ты<br><b>Бабушка Зина</b> — лучшая бабушка Кривозаводска<br><b>Ашот</b> — шаурма с душой<br><b>Дед Мороз Валера</b> — самый настоящий<br><b>Маша и дети «Солнышка»</b> — снайперы снежками<br><b>Капитан Петров</b> — не наглей<br><b>Продюсер Саня</b> — это был контент<br><br>Спасибо, что играешь!<br>Чат, донаты, Кривозаводск — с Новым годом! 🎆<br><br><br>Нажми, чтобы продолжить</div></div>
-<script type="module" src="game.js?v=15"></script>
+<script type="module" src="game.js?v=16"></script>
 <script>if('serviceWorker' in navigator && location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>

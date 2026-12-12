@@ -112,7 +112,7 @@ function updCamera(dt) {
   let tx = P.x, ty = P.y + 1.6, tz = P.z;
   if (P.downT > 0 && P.h.rd) { const p = P.h.rd.pts[2].p; tx = p.x; ty = p.y + .6; tz = p.z; }
   // v10: teleport (interior, respawn, taxi…) → snap instead of flying the camera through the city
-  const jump = !camLast || Math.hypot(tx - camLast.x, tz - camLast.z) > 8 || camSnap; camSnap = false;
+  let jump = !camLast || Math.hypot(tx - camLast.x, tz - camLast.z) > 8 || camSnap; camSnap = false;
   if (!camLast) camLast = V3(); camLast.set(tx, ty, tz);
   // ragdoll body bounces: smooth the focus height a bit
   camFy = jump || !(P.downT > 0) ? ty : lerp(camFy, ty, Math.min(1, dt * 7)); ty = camFy;
@@ -143,6 +143,8 @@ function updCamera(dt) {
   py = Math.max(py, groundY(px, pz) + .35);
   camPos.set(px, py, pz);
   if (shakeT > 0) { shakeT -= dt; camPos.x += rand(-.3, .3) * shakeT; camPos.y += rand(-.3, .3) * shakeT; }
+  // v10.6 safety net: whatever happened, a camera far away from Мелстрой jumps back behind him
+  if (!jump && Math.hypot(camera.position.x - tx, camera.position.z - tz) > camDist + 7) jump = true;
   if (jump) camera.position.copy(camPos);
   else {
     camera.position.lerp(camPos, Math.min(1, dt * (inCar ? 12 : 18)));
@@ -208,7 +210,7 @@ function step(dt) {
   if (P.car) { P.x = P.car.x; P.z = P.car.z; P.y = P.car.y; }
   updProps(dt); updRockets(dt);
   updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updPart1(dt); updFun(dt); updAction105(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
-  if (P.inside) for (const n of P.inside.npcs) { n.anim.mode = 'idle'; animate(n, dt); }
+  if (P.inside) for (const n of P.inside.npcs) { n.anim.mode = n.cow ? 'cower' : 'idle'; animate(n, dt); }
   if (gunfireT > 0) gunfireT -= dt;
   if (hurtFlash > 0) { hurtFlash -= dt; if (hurtFlash <= 0) $('#flash').style.opacity = 0; }
   if (S.energy > 0) S.energy -= dt;

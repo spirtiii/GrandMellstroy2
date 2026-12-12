@@ -240,7 +240,7 @@ function updPost() {
   if (!bloomPass) return;
   const n = TOD.night;
   bloomPass.strength = .25 + n * .32 + TOD.rain * .08; bloomPass.threshold = .92 - n * .1; bloomPass.radius = .45;
-  gradePass.uniforms.uSat.value = 1.12 - TOD.rain * .25; gradePass.uniforms.uTint.value.setRGB(1 - n * .06, 1 - n * .02, .96 + n * .08);
+  gradePass.uniforms.uSat.value = 1.12 - TOD.rain * .25 - n * .3; gradePass.uniforms.uTint.value.setRGB(1 - n * .06, 1 - n * .02, .96 + n * .08);
 }
 
 const TOD = { t: 10 / 24, speed: 1 / (20 * 60), night: 0, weather: 'clear', rain: 0, wetT: 0 };

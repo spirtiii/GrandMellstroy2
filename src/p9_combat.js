@@ -173,7 +173,7 @@ function updPlayerCar(dt) {
   c.hand = input.keys.Space || input.hand; c.brake = 0;
   // nitro
   P.nitro = P.nitro ?? 1; const boost = (input.nitro || input.keys.ShiftLeft) && P.nitro > .02 && c.ground && !c.dead;
-  if (boost) { P.nitro = Math.max(0, P.nitro - dt * .28); const s0 = Math.sin(c.yaw), c0 = Math.cos(c.yaw); c.vx += s0 * c.T.acc * 1.4 * dt; c.vz += c0 * c.T.acc * 1.4 * dt; const [ex, ez] = toWorld(c, 0, -c.T.L / 2 - .3); fireP.emit(ex, c.y + .4, ez, -s0 * 8, .3, -c0 * 8, pick([0x4fc3f7, 0xffffff, 0x80d8ff]), 1.1, .18, 1, -.5); if (!P.nitroSnd) { sfx('nitro', .6); P.nitroSnd = true; } shakeT = Math.max(shakeT, .05); }
+  if (boost) { const nk = c.nitroK || 1; P.nitro = Math.max(0, P.nitro - dt * .28 / nk); const s0 = Math.sin(c.yaw), c0 = Math.cos(c.yaw); c.vx += s0 * c.T.acc * 1.4 * nk * dt; c.vz += c0 * c.T.acc * 1.4 * nk * dt; const [ex, ez] = toWorld(c, 0, -c.T.L / 2 - .3); fireP.emit(ex, c.y + .4, ez, -s0 * 8, .3, -c0 * 8, pick([0x4fc3f7, 0xffffff, 0x80d8ff]), 1.1, .18, 1, -.5); if (!P.nitroSnd) { sfx('nitro', .6); P.nitroSnd = true; } shakeT = Math.max(shakeT, .05); }
   else { P.nitro = Math.min(1, P.nitro + dt * .06); P.nitroSnd = false; }
   P.boost = boost; $('#bNitro').style.setProperty('--n', Math.round(P.nitro * 100) + '%');
   input.jump = false;
@@ -195,6 +195,7 @@ function updCars(dt) {
     else if (c.hp < c.T.hp * .4 && Math.random() < dt * 5) { const [sx, sz] = toWorld(c, 0, c.T.L / 2 - .5); smoke(sx, c.y + c.T.belt, sz, 0x9e9e9e, 2, 1.2); }
     if (c.driver === 'npc' && c.ai) { if (c.ai.mode === 'angry') { c.ai.t -= dt; aiPursue(c, dt, .85); if (c.ai.t <= 0 || P.inside) c.ai.mode = 'flee', c.ai.t = 5; } else if (c.ai.mode === 'chase') aiPursue(c, dt); else aiLane(c, dt); }
     else if (c.driver === 'cop') { const d = aiPursue(c, dt); if (!P.car && d < 13 && speedOf(c) < 3) { exitDriver(c); } if (P.car && speedOf(P.car) < 1.5 && d < 10) { c.slowT = (c.slowT || 0) + dt; if (c.slowT > 2.5) exitDriver(c); } if (S.wanted === 0) { c.driver = 'npc'; initLaneAI(c, Math.abs(Math.sin(c.yaw)) > .7 ? Math.sign(Math.sin(c.yaw)) : 0, Math.abs(Math.sin(c.yaw)) > .7 ? 0 : Math.sign(Math.cos(c.yaw))); } }
+    else if (c.driver === 'racer') aiRace(c, dt);
     else if (c.driver !== 'player' && c.driver !== 'script') { c.thr = 0; c.brake = 1; c.steer = 0; c.hand = false; }
     if (CS.on && c.driver === 'npc' && Math.abs(c.x - P.x) + Math.abs(c.z - P.z) < 55) { c.thr = 0; c.brake = 1; }
     carPhysics(c, dt);

@@ -269,7 +269,7 @@ function updMusic(dt) {
 function openPause() {
   if (!playing) return; paused = true;
   const qn = { low: 'низкая', med: 'средняя', high: 'высокая' };
-  showMenu('Пауза', `Grand of Melstroy 2 · v7.0 🔫 · подписчиков: ${fmt(S.subs)}`, [
+  showMenu('Пауза', `Grand of Melstroy 2 · v8.0 🏁 · подписчиков: ${fmt(S.subs)}`, [
     ['▶ Продолжить', '', () => { paused = false; }],
     ['🎵 Музыка: ' + (SET.music === 0 ? 'выкл' : SET.music === 1 ? 'только в машине' : 'везде'), '', () => { SET.music = ((SET.music ?? 2) + 1) % 3; saveSet(); openPause(); return 'keep'; }],
     ['🎨 Графика: ' + qn[QUAL], 'перезапуск', () => { const n = { low: 'med', med: 'high', high: 'low' }[QUAL]; localStorage.setItem('gm2qual', n); save(); location.reload(); }],

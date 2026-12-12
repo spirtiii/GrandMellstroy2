@@ -65,10 +65,16 @@ def side(img, orm, T, t, flip, y0):
                 d.point((px, yy), fill=(c, c + 8, c + 18, 0))
             o.line([(px, ya), (px, yb)], fill=(255, 12, 210, 0))
     if T.get('vanBody'):
+        cf = T['cf']
         if t == 'bus':
-            for i in range(int((L - 2.6) / 1.25)): glass(-hl + .5 + i * 1.25, -hl + .5 + i * 1.25 + 1.08, vb + .15, .25)
-        if t in ('swat',): glass(-hl + .6, T['cf'] - .6, vb + .3, .3)
-        glass(T['cf'] - .25, hl - .25, vb + .08, .12)
+            for i in range(int((L - 3.2) / 1.25)): glass(-hl + .5 + i * 1.25, -hl + .5 + i * 1.25 + 1.08, vb + .15, .3)
+        elif t == 'uaz':
+            for i in range(3): glass(-hl + .35 + i * 1.0, -hl + .35 + i * 1.0 + .8, vb + .12, .25)
+        elif t == 'swat': glass(-hl + .6, cf - 1.5, vb + .3, .3)
+        # cab side window right behind the windshield, door line in front of it
+        glass(cf - 1.25, cf - .32, vb + .1, .28)
+        d.line([(U(cf - 1.35), V(cf - 1.35, vb + .02)), (U(cf - 1.35), V(cf - 1.35, BOT + .06))], fill=(70, 70, 72, 255), width=3)
+        d.line([(U(cf - .2), V(cf - .2, vb + .02)), (U(cf - .2), V(cf - .2, BOT + .06))], fill=(70, 70, 72, 255), width=3)
     else:
         cr, cf, rs, fs, r = T['cr'], T['cf'], T['rs'], T['fs'], T['roof']
         pm = (cr + rs + cf - fs) / 2 - .1
@@ -184,7 +190,7 @@ def top_face(img, orm, T, t):
         d.line([(S * .32, Y(cf + .05)), (S * .32, Y(hl - .1))], fill=(170, 170, 172, 255), width=3); d.line([(S * .68, Y(cf + .05)), (S * .68, Y(hl - .1))], fill=(170, 170, 172, 255), width=3)
         if t == 'gelik': d.rectangle([S * .3, Y(cf - fs - .3), S * .7, Y(cf - fs - 1.1)], fill=(16, 24, 34, 0)); o.rectangle([S * .3, Y(cf - fs - .3), S * .7, Y(cf - fs - 1.1)], fill=(255, 10, 210, 0))
     else:
-        d.rectangle([60, Y(T['cf'] + .25), S - 60, Y(T['cf'] - .2)], fill=(16, 24, 34, 0)); o.rectangle([60, Y(T['cf'] + .25), S - 60, Y(T['cf'] - .2)], fill=(255, 10, 210, 0))
+        d.rectangle([60, Y(T['cf'] + .22), S - 60, Y(T['cf'] - .1)], fill=(16, 24, 34, 0)); o.rectangle([60, Y(T['cf'] + .22), S - 60, Y(T['cf'] - .1)], fill=(255, 10, 210, 0))
         for k in range(4): d.line([(40, Y(-hl + .6 + k * L / 5)), (S - 40, Y(-hl + .6 + k * L / 5))], fill=(180, 180, 182, 255), width=3)
     if t == 'police': d.rectangle([S * .44, y0, S * .56, y0 + H], fill=(13, 71, 161, 0))
     if t == 'taxi': d.rectangle([S * .4, Y(.3), S * .6, Y(-.3)], fill=(240, 200, 20, 0))

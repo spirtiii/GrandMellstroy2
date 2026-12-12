@@ -33,6 +33,8 @@ const rimGeo = new THREE.CylinderGeometry(.3, .3, .27, 18).rotateZ(Math.PI / 2);
 const tireMesh = new THREE.InstancedMesh(tyreGeo, tyreMat, WHEEL_CAP);
 const rimMesh = new THREE.InstancedMesh(rimGeo, [plastic, rimFaceMat, rimFaceMat], WHEEL_CAP);
 for (const m of [tireMesh, rimMesh]) { m.frustumCulled = false; m.castShadow = true; m.count = 0; scene.add(m); }
+rimMesh.setColorAt(0, new THREE.Color(1, 1, 1)); for (let i = 1; i < WHEEL_CAP; i++) rimMesh.setColorAt(i, new THREE.Color(1, 1, 1));
+const _rimC = new THREE.Color();
 const geoCache = {};
 const BOT = .32;
 function topY(T, z) {
@@ -120,8 +122,10 @@ function carGeos(type) {
     uv.setXY(i, clamp(u, .001, .999), clamp(v, .001, .999));
   }
   g.computeVertexNormals();
-  const fb = new THREE.BoxGeometry(W + .04, .24, .24); fb.translate(0, .42, L / 2 + .05);
-  const rbm = new THREE.BoxGeometry(W + .04, .24, .24); rbm.translate(0, .42, -L / 2 - .05);
+  // bumpers sit flush with the nose/tail instead of sticking out
+  const bw = W * .9 - .02;
+  const fb = rboxGeo(bw, .2, .2, .06).clone(); fb.translate(0, .44, L / 2 - .07);
+  const rbm = rboxGeo(bw, .2, .2, .06).clone(); rbm.translate(0, .44, -L / 2 + .07);
   const panels = panelLayout(T, type).map(([name, kind, side, z0, z1]) => {
     const y0 = BOT + .07;
     const piv = kind === 'side' ? [side * halfW(T, z1, T.belt, topY(T, z1), .6), (y0 + T.belt) / 2, z1] : name === 'hood' ? [0, topY(T, z0), z0] : [0, topY(T, z1), z1];
@@ -152,7 +156,7 @@ function carMaterial(type, col) {
   };
   m.customProgramCacheKey = () => 'carpaint' + (Q.phys ? 'p' : Q.pbr ? 's' : 'l');
   m.userData.u = u; m.side = THREE.DoubleSide;
-  return snowTop(m, type === 'plow' ? .5 : .8, .65, .92);
+  return snowTop(m, type === 'plow' ? .45 : .32, .78, .96);
 }
 function makeCar(type, col) {
   const T = CARS[type]; col = col ?? T.col ?? pick(CAR_COLS);
@@ -314,7 +318,7 @@ function hitPanels(c, lx, lz, dmg, R = 1.7) {
     if (pn.off) continue;
     const d = pn.kind === 'side' ? Math.hypot((Math.sign(lx) === pn.side ? 0 : c.T.W), lz - pn.lz) : Math.hypot(lx * .4, lz - pn.lz);
     if (d > R) continue;
-    pn.hp -= dmg * (1 - d / R) * rand(.7, 1.3);
+    pn.hp -= dmg * (1 - d / R) * rand(.7, 1.3) * (c.armor ? .45 : 1);
     if (pn.hp < 35 && !pn.loose) { pn.loose = true; pn.ang = .15; }
     if (pn.hp <= 0) detachPanel(c, pn);
   }
@@ -471,7 +475,7 @@ function carVsCar(a, b) {
   }
 }
 function damageCar(c, d, by) {
-  if (c.dead || d <= 0) return; c.hp -= d;
+  if (c.dead || d <= 0) return; if (c.driver === 'racer') d *= .25; if (c.armor) d *= .7; c.hp -= d;
   if (by === 'player') c.lastHitBy = 'player';
   const k = clamp(c.hp / c.T.hp, 0, 1); c.u.uDirt.value = Math.max(c.u.uDirt.value, (1 - k) * .75);
   if (c.hp <= 0 && !c.burnT) { c.burnT = 5; if (c.driver === 'player') toast('🔥 Тачка горит! <b>Вылезай!</b>', 'bad'); }
@@ -528,7 +532,7 @@ function placeCar(c, dt) {
     _we.set(c.spin, i < 2 ? -c.steer * c.T.steer : 0, 0, 'YXZ'); _cq.setFromEuler(_we);
     const sq = c.tyrePop[i] ? .78 : 1, wr = c.T.wr || .37, ws = wr / .37;
     _m4.compose(_vA.set(lx, wr * sq, lz), _cq, _sc.set(ws > 1.2 ? 1.25 : 1, sq * ws, sq * ws)); _m4.premultiply(c.tumble ? c.vis.matrixWorld : c.g.matrixWorld);
-    tireMesh.setMatrixAt(wheelI, _m4); rimMesh.setMatrixAt(wheelI, _m4); wheelI++;
+    tireMesh.setMatrixAt(wheelI, _m4); rimMesh.setMatrixAt(wheelI, _m4); rimMesh.setColorAt(wheelI, _rimC.setHex(c.rimCol || 0xffffff)); wheelI++;
   }
 }
-function flushWheels() { tireMesh.count = rimMesh.count = wheelI; tireMesh.instanceMatrix.needsUpdate = rimMesh.instanceMatrix.needsUpdate = true; }
+function flushWheels() { tireMesh.count = rimMesh.count = wheelI; tireMesh.instanceMatrix.needsUpdate = rimMesh.instanceMatrix.needsUpdate = true; if (rimMesh.instanceColor) rimMesh.instanceColor.needsUpdate = true; }

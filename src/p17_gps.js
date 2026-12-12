@@ -75,7 +75,7 @@ function drawBigMap() {
   const ic = (x, z, t, col = '#fff') => { g.font = '26px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000a'; g.beginPath(); g.arc(bx(x), bx(z), 17, 0, 7); g.fill(); g.strokeStyle = col; g.lineWidth = 3; g.stroke(); g.fillText(t, bx(x), bx(z) + 1); };
   for (const d of doors) if (d.kind === 'shop') ic(d.x, d.z, { guns: '🔫', food: '🛒', cars: '🚗', clothes: '👕' }[d.shop] || '🏪', '#29b6f6');
   for (const [k, t] of [['mansion', '🏰'], ['police', '🚓'], ['hospital', '✚'], ['shaurma', '🌯'], ['grandma', '👵'], ['orphan', '🧸'], ['yolka', '🎄']]) if (POI[k]) ic(POI[k].x, POI[k].z, t, '#ffd54a');
-  ic(GARAGE.x, GARAGE.z, '🔧', '#7CFC6A');
+  ic(GARAGE.x, GARAGE.z, '🔧', '#7CFC6A'); if (RACE.start) ic(RACE.start.x, RACE.start.z, '🏁', '#ff1744');
   const t = gpsTarget(); if (t && !GPS.wp) ic(t.x, t.z, '⭐', '#ffd54a');
   if (GPS.wp) ic(GPS.wp.x, GPS.wp.z, '📍', '#e040fb');
   const yaw = P.car ? P.car.yaw : P.yaw;
@@ -93,24 +93,45 @@ function initGarage() {
 }
 function rebuildCar(c, col) {
   const n = makeCar(c.type, col); n.x = c.x; n.z = c.z; n.y = c.y; n.yaw = c.yaw; n.owned = c.owned; n.keep = c.keep; n.driver = c.driver; n.onEnter = c.onEnter;
+  for (const k of ['neon', 'rimCol', 'armor', 'nitroK']) if (c[k] !== undefined) n[k] = c[k];
+  if (n.neon) setNeon(n, n.neon); if (n.armor) { n.hp = n.T.hp * 1.6; }
   const i = cars.indexOf(c); scene.remove(c.g); if (i >= 0) cars[i] = n; return n;
+}
+// neon underglow: a soft additive light pad under the car
+const neonTex = canvasTex(128, 128, g => { const gr = g.createRadialGradient(64, 64, 6, 64, 64, 62); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.6, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }, false);
+function setNeon(c, col) {
+  if (c.neonM) { c.vis.remove(c.neonM); c.neonM = null; }
+  c.neon = col; if (!col) return;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(c.T.W + 1.6, c.T.L + 1.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: neonTex, color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .9 }));
+  m.position.y = .06; m.renderOrder = 2; c.vis.add(m); c.neonM = m;
+  // strip lights along the sills
+  for (const sd of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(.04, .04, c.T.L * .7), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(2.5) })); st.position.set(sd * (c.T.W / 2 - .15), .3, 0); m.add(st); st.position.y = .24; }
+}
+const PAINTS = [['Красный', 0xc62828], ['Синий', 0x1565c0], ['Чёрный', 0x151515], ['Белый', 0xf2f2f2], ['Золото', 0xd4a537], ['Розовый', 0xec407a], ['Зелёный', 0x2e7d32], ['Оранжевый', 0xef6c00]];
+const NEONS = [['Фиолетовый', 0xb000ff], ['Голубой', 0x00e5ff], ['Красный', 0xff1744], ['Зелёный', 0x00e676], ['Розовый', 0xff4fd8]];
+const RIMS = [['Хром', 0xffffff], ['Золотые', 0xffc93c], ['Чёрные', 0x3a3a3a], ['Красные', 0xff3030]];
+function garageMenu(c) {
+  if (document.pointerLockElement) document.exitPointerLock();
+  const pay = (price, fn) => () => { if (S.money < price) return 'Не хватает денег'; S.money -= price; updHud(); sfx('cash'); fn(); garageMenu(P.car); return 'keep'; };
+  const keepPaint = ['police', 'taxi', 'swat', 'plow', 'ambulance'].includes(c.type);
+  const items = [
+    ['🔧 Ремонт', c.hp >= c.T.hp * (c.armor ? 1.6 : 1) - 1 && !c.panels.some(p => p.off || p.loose) && c.glassOk && !c.wheelOff.some(v => v) ? 'целая' : '300 ₽', pay(300, () => { const n = rebuildCar(c, c.col); P.car = n; n.driver = 'player'; toast('🔧 Как новая', 'good', 1400); })],
+  ];
+  if (!keepPaint) items.push(['🎨 Покраска', '400 ₽ · копы теряют след', () => { showMenu('Покраска', 'Гоша: «Какой цвет?»', [...PAINTS.map(([n, col]) => [n, '400 ₽', pay(400, () => { const nc = rebuildCar(c, col); P.car = nc; nc.driver = 'player'; if (S.wanted > 0 && S.wanted <= 2) { S.wanted = 0; updHud(); toast('Копы потеряли след 😎', 'good', 1600); hype(5, 'evade'); } })]), ['Назад', '', () => { garageMenu(P.car); return 'keep'; }]]); return 'keep'; }]);
+  items.push(['💜 Неон', c.neon ? 'стоит' : '1 500 ₽', () => { showMenu('Неоновая подсветка', 'Ночью — огонь', [...NEONS.map(([n, col]) => [n, '1 500 ₽', pay(1500, () => setNeon(P.car, col))]), ['Снять неон', '', () => { setNeon(P.car, null); garageMenu(P.car); return 'keep'; }], ['Назад', '', () => { garageMenu(P.car); return 'keep'; }]]); return 'keep'; }]);
+  items.push(['🛞 Диски', '600 ₽', () => { showMenu('Диски', 'Гоша: «Золотые — для пацанов»', [...RIMS.map(([n, col]) => [n, '600 ₽', pay(600, () => { P.car.rimCol = col; })]), ['Назад', '', () => { garageMenu(P.car); return 'keep'; }]]); return 'keep'; }]);
+  items.push(['🛡 Бронирование', c.armor ? 'есть' : '2 500 ₽', c.armor ? () => 'Уже бронированная' : pay(2500, () => { c.armor = 1; c.hp = c.T.hp * 1.6; toast('🛡 Машина выдержит в 1.6 раза больше', 'good', 1800); })]);
+  items.push(['🚀 Нитро+', c.nitroK ? 'стоит' : '1 200 ₽', c.nitroK ? () => 'Уже стоит' : pay(1200, () => { c.nitroK = 1.6; toast('🚀 Нитро мощнее и дольше', 'good', 1600); })]);
+  items.push(['Уехать', '', () => { }]);
+  showMenu('🔧 Автосервис «У Гоши»', `Тачка: ${c.T.name} · у тебя ${fmt(S.money)} ₽`, items);
 }
 function updGarage(dt) {
   if (!garageMk) return;
   garageMk.visible = !CS.on && !P.inside; garageMk.rotation.y += dt;
-  const c = P.car; if (!c || garageBusy || CS.on) return;
-  if (Math.hypot(c.x - GARAGE.x, c.z - GARAGE.z) > 3.2 || speedOf(c) > 4) return;
-  if (c.type === 'dozer' || c.type === 'bus' || c.tumble) return;
-  const price = 400;
-  if (S.money < price) { if (!c.garageWarn) { c.garageWarn = 1; toast(`Гоша: «Ремонт — ${price} ₽. Приезжай с деньгами»`, 'bad', 2200); } return; }
-  garageBusy = true; c.vx = c.vz = 0; c.thr = 0;
-  fade(() => {
-    S.money -= price; updHud();
-    const col = pick(CAR_COLS.filter(x => x !== c.col)); const keepPaint = c.type === 'police' || c.type === 'taxi' || c.type === 'swat' || c.type === 'plow' || c.type === 'gt';
-    const n = rebuildCar(c, keepPaint ? c.col : col); P.car = n; n.driver = 'player';
-    sfx('cash'); let msg = `🔧 Гоша починил тачку${keepPaint ? '' : ' и перекрасил'}: <b>−${price} ₽</b>`;
-    if (S.wanted > 0 && S.wanted <= 2) { S.wanted = 0; updHud(); msg += '<br>Копы потеряли след 😎'; hype(6, 'evade'); }
-    toast(msg, 'good', 3200); setTimeout(() => { garageBusy = false; }, 4000);
-    n.x += Math.sin(n.yaw) * 5; n.z += Math.cos(n.yaw) * 5;
-  });
+  const c = P.car; if (!c || CS.on) return;
+  const inside = Math.hypot(c.x - GARAGE.x, c.z - GARAGE.z) < 3.4;
+  if (!inside) { garageBusy = false; return; }
+  if (garageBusy || speedOf(c) > 3 || c.type === 'dozer' || c.type === 'bus' || c.tumble) return;
+  garageBusy = true; c.vx = c.vz = 0; c.thr = 0; c.w = 0;
+  garageMenu(c);
 }

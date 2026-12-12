@@ -67,7 +67,7 @@ function drawMap() {
   for (const c of cars) if (c.owned && c !== P.car) dot(c.x, c.z, '#7CFC6A', 5); else if (c.driver === 'cop') dot(c.x, c.z, GT.t % .5 < .25 ? '#ff1744' : '#2979ff', 5);
   for (const c of chars) if (!c.dead && (c.kind === 'enemy' || (c.kind === 'gang' && c.aggro) || ((c.kind === 'cop' || c.kind === 'swat') && S.wanted > 0))) dot(c.x, c.z, c.kind === 'cop' || c.kind === 'swat' ? '#448aff' : '#ff5252', 4);
   if (heli) dot(heli.x, heli.z, '#2979ff', 7);
-  dot(GARAGE.x, GARAGE.z, '#00e676', 6); if (GPS.wp) dot(GPS.wp.x, GPS.wp.z, '#e040fb', 7);
+  dot(GARAGE.x, GARAGE.z, '#00e676', 6); if (RACE.start && !RACE.on) dot(RACE.start.x, RACE.start.z, '#ff1744', 6); if (GPS.wp) dot(GPS.wp.x, GPS.wp.z, '#e040fb', 7);
   if (objMarker.visible) { let ox = objMarker.userData.x - px, oz = objMarker.userData.z - pz; const d = Math.hypot(ox, oz), lim = (R - 8) / sc; if (d > lim) { ox = ox / d * lim; oz = oz / d * lim; } dot(px + ox, pz + oz, '#ffd54a', 8); }
   mg.restore();
   mg.save(); mg.translate(R, R); mg.rotate(-(P.car ? P.car.yaw : P.yaw) + camYaw);
@@ -79,6 +79,7 @@ const actBtn = $('#bAct');
 let curAct = null;
 function findAction() {
   if (P.downT > 0) return null;
+  if (nearRaceStart()) return { label: 'ГОНКА', icon: '🏁', fn: startRace };
   if (P.car) return P.car.tumble && !P.car.flipped && (P.car.tumT || 0) < 1 ? null : { label: P.car.flipped ? 'ВЫЛЕЗТИ' : 'ВЫЙТИ', icon: '🚪', fn: () => exitCar() };
   if (P.inside) { for (const s of P.inside.spots) if (nearXZ(s.x, s.z, 1.6)) return s; return null; }
   for (const d of doors) if (d.kind !== 'none' && nearXZ(d.x, d.z, 2.2)) return { label: d.kind === 'mansion' ? 'ДОМОЙ' : 'ВОЙТИ', icon: (DOOR_ICON[d.kind === 'shop' ? d.shop : d.kind] || DOOR_ICON.house)[0], fn: () => enterInterior(d) };
@@ -177,7 +178,7 @@ function step(dt) {
   wheelI = 0; updCars(dt);
   if (P.car) { P.x = P.car.x; P.z = P.car.z; P.y = P.car.y; }
   updProps(dt); updRockets(dt);
-  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
+  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
   if (P.inside) for (const n of P.inside.npcs) { n.anim.mode = 'idle'; animate(n, dt); }
   if (gunfireT > 0) gunfireT -= dt;
   if (hurtFlash > 0) { hurtFlash -= dt; if (hurtFlash <= 0) $('#flash').style.opacity = 0; }

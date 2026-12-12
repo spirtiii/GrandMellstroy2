@@ -1388,6 +1388,8 @@ const rimGeo = new THREE.CylinderGeometry(.3, .3, .27, 18).rotateZ(Math.PI / 2);
 const tireMesh = new THREE.InstancedMesh(tyreGeo, tyreMat, WHEEL_CAP);
 const rimMesh = new THREE.InstancedMesh(rimGeo, [plastic, rimFaceMat, rimFaceMat], WHEEL_CAP);
 for (const m of [tireMesh, rimMesh]) { m.frustumCulled = false; m.castShadow = true; m.count = 0; scene.add(m); }
+rimMesh.setColorAt(0, new THREE.Color(1, 1, 1)); for (let i = 1; i < WHEEL_CAP; i++) rimMesh.setColorAt(i, new THREE.Color(1, 1, 1));
+const _rimC = new THREE.Color();
 const geoCache = {};
 const BOT = .32;
 function topY(T, z) {
@@ -1475,8 +1477,10 @@ function carGeos(type) {
     uv.setXY(i, clamp(u, .001, .999), clamp(v, .001, .999));
   }
   g.computeVertexNormals();
-  const fb = new THREE.BoxGeometry(W + .04, .24, .24); fb.translate(0, .42, L / 2 + .05);
-  const rbm = new THREE.BoxGeometry(W + .04, .24, .24); rbm.translate(0, .42, -L / 2 - .05);
+  // bumpers sit flush with the nose/tail instead of sticking out
+  const bw = W * .9 - .02;
+  const fb = rboxGeo(bw, .2, .2, .06).clone(); fb.translate(0, .44, L / 2 - .07);
+  const rbm = rboxGeo(bw, .2, .2, .06).clone(); rbm.translate(0, .44, -L / 2 + .07);
   const panels = panelLayout(T, type).map(([name, kind, side, z0, z1]) => {
     const y0 = BOT + .07;
     const piv = kind === 'side' ? [side * halfW(T, z1, T.belt, topY(T, z1), .6), (y0 + T.belt) / 2, z1] : name === 'hood' ? [0, topY(T, z0), z0] : [0, topY(T, z1), z1];
@@ -1507,7 +1511,7 @@ function carMaterial(type, col) {
   };
   m.customProgramCacheKey = () => 'carpaint' + (Q.phys ? 'p' : Q.pbr ? 's' : 'l');
   m.userData.u = u; m.side = THREE.DoubleSide;
-  return snowTop(m, type === 'plow' ? .5 : .8, .65, .92);
+  return snowTop(m, type === 'plow' ? .45 : .32, .78, .96);
 }
 function makeCar(type, col) {
   const T = CARS[type]; col = col ?? T.col ?? pick(CAR_COLS);
@@ -1669,7 +1673,7 @@ function hitPanels(c, lx, lz, dmg, R = 1.7) {
     if (pn.off) continue;
     const d = pn.kind === 'side' ? Math.hypot((Math.sign(lx) === pn.side ? 0 : c.T.W), lz - pn.lz) : Math.hypot(lx * .4, lz - pn.lz);
     if (d > R) continue;
-    pn.hp -= dmg * (1 - d / R) * rand(.7, 1.3);
+    pn.hp -= dmg * (1 - d / R) * rand(.7, 1.3) * (c.armor ? .45 : 1);
     if (pn.hp < 35 && !pn.loose) { pn.loose = true; pn.ang = .15; }
     if (pn.hp <= 0) detachPanel(c, pn);
   }
@@ -1826,7 +1830,7 @@ function carVsCar(a, b) {
   }
 }
 function damageCar(c, d, by) {
-  if (c.dead || d <= 0) return; c.hp -= d;
+  if (c.dead || d <= 0) return; if (c.driver === 'racer') d *= .25; if (c.armor) d *= .7; c.hp -= d;
   if (by === 'player') c.lastHitBy = 'player';
   const k = clamp(c.hp / c.T.hp, 0, 1); c.u.uDirt.value = Math.max(c.u.uDirt.value, (1 - k) * .75);
   if (c.hp <= 0 && !c.burnT) { c.burnT = 5; if (c.driver === 'player') toast('🔥 Тачка горит! <b>Вылезай!</b>', 'bad'); }
@@ -1883,10 +1887,10 @@ function placeCar(c, dt) {
     _we.set(c.spin, i < 2 ? -c.steer * c.T.steer : 0, 0, 'YXZ'); _cq.setFromEuler(_we);
     const sq = c.tyrePop[i] ? .78 : 1, wr = c.T.wr || .37, ws = wr / .37;
     _m4.compose(_vA.set(lx, wr * sq, lz), _cq, _sc.set(ws > 1.2 ? 1.25 : 1, sq * ws, sq * ws)); _m4.premultiply(c.tumble ? c.vis.matrixWorld : c.g.matrixWorld);
-    tireMesh.setMatrixAt(wheelI, _m4); rimMesh.setMatrixAt(wheelI, _m4); wheelI++;
+    tireMesh.setMatrixAt(wheelI, _m4); rimMesh.setMatrixAt(wheelI, _m4); rimMesh.setColorAt(wheelI, _rimC.setHex(c.rimCol || 0xffffff)); wheelI++;
   }
 }
-function flushWheels() { tireMesh.count = rimMesh.count = wheelI; tireMesh.instanceMatrix.needsUpdate = rimMesh.instanceMatrix.needsUpdate = true; }
+function flushWheels() { tireMesh.count = rimMesh.count = wheelI; tireMesh.instanceMatrix.needsUpdate = rimMesh.instanceMatrix.needsUpdate = true; if (rimMesh.instanceColor) rimMesh.instanceColor.needsUpdate = true; }
 
 /* =================== PHYSICS PROPS (instanced) =================== */
 function mergeGeos(list) { // [[geo, matrix]] -> one geometry (non-indexed)
@@ -2842,7 +2846,7 @@ function updPlayerCar(dt) {
   c.hand = input.keys.Space || input.hand; c.brake = 0;
   // nitro
   P.nitro = P.nitro ?? 1; const boost = (input.nitro || input.keys.ShiftLeft) && P.nitro > .02 && c.ground && !c.dead;
-  if (boost) { P.nitro = Math.max(0, P.nitro - dt * .28); const s0 = Math.sin(c.yaw), c0 = Math.cos(c.yaw); c.vx += s0 * c.T.acc * 1.4 * dt; c.vz += c0 * c.T.acc * 1.4 * dt; const [ex, ez] = toWorld(c, 0, -c.T.L / 2 - .3); fireP.emit(ex, c.y + .4, ez, -s0 * 8, .3, -c0 * 8, pick([0x4fc3f7, 0xffffff, 0x80d8ff]), 1.1, .18, 1, -.5); if (!P.nitroSnd) { sfx('nitro', .6); P.nitroSnd = true; } shakeT = Math.max(shakeT, .05); }
+  if (boost) { const nk = c.nitroK || 1; P.nitro = Math.max(0, P.nitro - dt * .28 / nk); const s0 = Math.sin(c.yaw), c0 = Math.cos(c.yaw); c.vx += s0 * c.T.acc * 1.4 * nk * dt; c.vz += c0 * c.T.acc * 1.4 * nk * dt; const [ex, ez] = toWorld(c, 0, -c.T.L / 2 - .3); fireP.emit(ex, c.y + .4, ez, -s0 * 8, .3, -c0 * 8, pick([0x4fc3f7, 0xffffff, 0x80d8ff]), 1.1, .18, 1, -.5); if (!P.nitroSnd) { sfx('nitro', .6); P.nitroSnd = true; } shakeT = Math.max(shakeT, .05); }
   else { P.nitro = Math.min(1, P.nitro + dt * .06); P.nitroSnd = false; }
   P.boost = boost; $('#bNitro').style.setProperty('--n', Math.round(P.nitro * 100) + '%');
   input.jump = false;
@@ -2864,6 +2868,7 @@ function updCars(dt) {
     else if (c.hp < c.T.hp * .4 && Math.random() < dt * 5) { const [sx, sz] = toWorld(c, 0, c.T.L / 2 - .5); smoke(sx, c.y + c.T.belt, sz, 0x9e9e9e, 2, 1.2); }
     if (c.driver === 'npc' && c.ai) { if (c.ai.mode === 'angry') { c.ai.t -= dt; aiPursue(c, dt, .85); if (c.ai.t <= 0 || P.inside) c.ai.mode = 'flee', c.ai.t = 5; } else if (c.ai.mode === 'chase') aiPursue(c, dt); else aiLane(c, dt); }
     else if (c.driver === 'cop') { const d = aiPursue(c, dt); if (!P.car && d < 13 && speedOf(c) < 3) { exitDriver(c); } if (P.car && speedOf(P.car) < 1.5 && d < 10) { c.slowT = (c.slowT || 0) + dt; if (c.slowT > 2.5) exitDriver(c); } if (S.wanted === 0) { c.driver = 'npc'; initLaneAI(c, Math.abs(Math.sin(c.yaw)) > .7 ? Math.sign(Math.sin(c.yaw)) : 0, Math.abs(Math.sin(c.yaw)) > .7 ? 0 : Math.sign(Math.cos(c.yaw))); } }
+    else if (c.driver === 'racer') aiRace(c, dt);
     else if (c.driver !== 'player' && c.driver !== 'script') { c.thr = 0; c.brake = 1; c.steer = 0; c.hand = false; }
     if (CS.on && c.driver === 'npc' && Math.abs(c.x - P.x) + Math.abs(c.z - P.z) < 55) { c.thr = 0; c.brake = 1; }
     carPhysics(c, dt);
@@ -3183,7 +3188,7 @@ function updMusic(dt) {
 function openPause() {
   if (!playing) return; paused = true;
   const qn = { low: 'низкая', med: 'средняя', high: 'высокая' };
-  showMenu('Пауза', `Grand of Melstroy 2 · v7.0 🔫 · подписчиков: ${fmt(S.subs)}`, [
+  showMenu('Пауза', `Grand of Melstroy 2 · v8.0 🏁 · подписчиков: ${fmt(S.subs)}`, [
     ['▶ Продолжить', '', () => { paused = false; }],
     ['🎵 Музыка: ' + (SET.music === 0 ? 'выкл' : SET.music === 1 ? 'только в машине' : 'везде'), '', () => { SET.music = ((SET.music ?? 2) + 1) % 3; saveSet(); openPause(); return 'keep'; }],
     ['🎨 Графика: ' + qn[QUAL], 'перезапуск', () => { const n = { low: 'med', med: 'high', high: 'low' }[QUAL]; localStorage.setItem('gm2qual', n); save(); location.reload(); }],
@@ -3354,7 +3359,7 @@ function drawMap() {
   for (const c of cars) if (c.owned && c !== P.car) dot(c.x, c.z, '#7CFC6A', 5); else if (c.driver === 'cop') dot(c.x, c.z, GT.t % .5 < .25 ? '#ff1744' : '#2979ff', 5);
   for (const c of chars) if (!c.dead && (c.kind === 'enemy' || (c.kind === 'gang' && c.aggro) || ((c.kind === 'cop' || c.kind === 'swat') && S.wanted > 0))) dot(c.x, c.z, c.kind === 'cop' || c.kind === 'swat' ? '#448aff' : '#ff5252', 4);
   if (heli) dot(heli.x, heli.z, '#2979ff', 7);
-  dot(GARAGE.x, GARAGE.z, '#00e676', 6); if (GPS.wp) dot(GPS.wp.x, GPS.wp.z, '#e040fb', 7);
+  dot(GARAGE.x, GARAGE.z, '#00e676', 6); if (RACE.start && !RACE.on) dot(RACE.start.x, RACE.start.z, '#ff1744', 6); if (GPS.wp) dot(GPS.wp.x, GPS.wp.z, '#e040fb', 7);
   if (objMarker.visible) { let ox = objMarker.userData.x - px, oz = objMarker.userData.z - pz; const d = Math.hypot(ox, oz), lim = (R - 8) / sc; if (d > lim) { ox = ox / d * lim; oz = oz / d * lim; } dot(px + ox, pz + oz, '#ffd54a', 8); }
   mg.restore();
   mg.save(); mg.translate(R, R); mg.rotate(-(P.car ? P.car.yaw : P.yaw) + camYaw);
@@ -3366,6 +3371,7 @@ const actBtn = $('#bAct');
 let curAct = null;
 function findAction() {
   if (P.downT > 0) return null;
+  if (nearRaceStart()) return { label: 'ГОНКА', icon: '🏁', fn: startRace };
   if (P.car) return P.car.tumble && !P.car.flipped && (P.car.tumT || 0) < 1 ? null : { label: P.car.flipped ? 'ВЫЛЕЗТИ' : 'ВЫЙТИ', icon: '🚪', fn: () => exitCar() };
   if (P.inside) { for (const s of P.inside.spots) if (nearXZ(s.x, s.z, 1.6)) return s; return null; }
   for (const d of doors) if (d.kind !== 'none' && nearXZ(d.x, d.z, 2.2)) return { label: d.kind === 'mansion' ? 'ДОМОЙ' : 'ВОЙТИ', icon: (DOOR_ICON[d.kind === 'shop' ? d.shop : d.kind] || DOOR_ICON.house)[0], fn: () => enterInterior(d) };
@@ -3464,7 +3470,7 @@ function step(dt) {
   wheelI = 0; updCars(dt);
   if (P.car) { P.x = P.car.x; P.z = P.car.z; P.y = P.car.y; }
   updProps(dt); updRockets(dt);
-  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
+  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
   if (P.inside) for (const n of P.inside.npcs) { n.anim.mode = 'idle'; animate(n, dt); }
   if (gunfireT > 0) gunfireT -= dt;
   if (hurtFlash > 0) { hurtFlash -= dt; if (hurtFlash <= 0) $('#flash').style.opacity = 0; }
@@ -4578,7 +4584,7 @@ function drawBigMap() {
   const ic = (x, z, t, col = '#fff') => { g.font = '26px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000a'; g.beginPath(); g.arc(bx(x), bx(z), 17, 0, 7); g.fill(); g.strokeStyle = col; g.lineWidth = 3; g.stroke(); g.fillText(t, bx(x), bx(z) + 1); };
   for (const d of doors) if (d.kind === 'shop') ic(d.x, d.z, { guns: '🔫', food: '🛒', cars: '🚗', clothes: '👕' }[d.shop] || '🏪', '#29b6f6');
   for (const [k, t] of [['mansion', '🏰'], ['police', '🚓'], ['hospital', '✚'], ['shaurma', '🌯'], ['grandma', '👵'], ['orphan', '🧸'], ['yolka', '🎄']]) if (POI[k]) ic(POI[k].x, POI[k].z, t, '#ffd54a');
-  ic(GARAGE.x, GARAGE.z, '🔧', '#7CFC6A');
+  ic(GARAGE.x, GARAGE.z, '🔧', '#7CFC6A'); if (RACE.start) ic(RACE.start.x, RACE.start.z, '🏁', '#ff1744');
   const t = gpsTarget(); if (t && !GPS.wp) ic(t.x, t.z, '⭐', '#ffd54a');
   if (GPS.wp) ic(GPS.wp.x, GPS.wp.z, '📍', '#e040fb');
   const yaw = P.car ? P.car.yaw : P.yaw;
@@ -4596,26 +4602,47 @@ function initGarage() {
 }
 function rebuildCar(c, col) {
   const n = makeCar(c.type, col); n.x = c.x; n.z = c.z; n.y = c.y; n.yaw = c.yaw; n.owned = c.owned; n.keep = c.keep; n.driver = c.driver; n.onEnter = c.onEnter;
+  for (const k of ['neon', 'rimCol', 'armor', 'nitroK']) if (c[k] !== undefined) n[k] = c[k];
+  if (n.neon) setNeon(n, n.neon); if (n.armor) { n.hp = n.T.hp * 1.6; }
   const i = cars.indexOf(c); scene.remove(c.g); if (i >= 0) cars[i] = n; return n;
+}
+// neon underglow: a soft additive light pad under the car
+const neonTex = canvasTex(128, 128, g => { const gr = g.createRadialGradient(64, 64, 6, 64, 64, 62); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.6, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }, false);
+function setNeon(c, col) {
+  if (c.neonM) { c.vis.remove(c.neonM); c.neonM = null; }
+  c.neon = col; if (!col) return;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(c.T.W + 1.6, c.T.L + 1.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: neonTex, color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .9 }));
+  m.position.y = .06; m.renderOrder = 2; c.vis.add(m); c.neonM = m;
+  // strip lights along the sills
+  for (const sd of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(.04, .04, c.T.L * .7), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(2.5) })); st.position.set(sd * (c.T.W / 2 - .15), .3, 0); m.add(st); st.position.y = .24; }
+}
+const PAINTS = [['Красный', 0xc62828], ['Синий', 0x1565c0], ['Чёрный', 0x151515], ['Белый', 0xf2f2f2], ['Золото', 0xd4a537], ['Розовый', 0xec407a], ['Зелёный', 0x2e7d32], ['Оранжевый', 0xef6c00]];
+const NEONS = [['Фиолетовый', 0xb000ff], ['Голубой', 0x00e5ff], ['Красный', 0xff1744], ['Зелёный', 0x00e676], ['Розовый', 0xff4fd8]];
+const RIMS = [['Хром', 0xffffff], ['Золотые', 0xffc93c], ['Чёрные', 0x3a3a3a], ['Красные', 0xff3030]];
+function garageMenu(c) {
+  if (document.pointerLockElement) document.exitPointerLock();
+  const pay = (price, fn) => () => { if (S.money < price) return 'Не хватает денег'; S.money -= price; updHud(); sfx('cash'); fn(); garageMenu(P.car); return 'keep'; };
+  const keepPaint = ['police', 'taxi', 'swat', 'plow', 'ambulance'].includes(c.type);
+  const items = [
+    ['🔧 Ремонт', c.hp >= c.T.hp * (c.armor ? 1.6 : 1) - 1 && !c.panels.some(p => p.off || p.loose) && c.glassOk && !c.wheelOff.some(v => v) ? 'целая' : '300 ₽', pay(300, () => { const n = rebuildCar(c, c.col); P.car = n; n.driver = 'player'; toast('🔧 Как новая', 'good', 1400); })],
+  ];
+  if (!keepPaint) items.push(['🎨 Покраска', '400 ₽ · копы теряют след', () => { showMenu('Покраска', 'Гоша: «Какой цвет?»', [...PAINTS.map(([n, col]) => [n, '400 ₽', pay(400, () => { const nc = rebuildCar(c, col); P.car = nc; nc.driver = 'player'; if (S.wanted > 0 && S.wanted <= 2) { S.wanted = 0; updHud(); toast('Копы потеряли след 😎', 'good', 1600); hype(5, 'evade'); } })]), ['Назад', '', () => { garageMenu(P.car); return 'keep'; }]]); return 'keep'; }]);
+  items.push(['💜 Неон', c.neon ? 'стоит' : '1 500 ₽', () => { showMenu('Неоновая подсветка', 'Ночью — огонь', [...NEONS.map(([n, col]) => [n, '1 500 ₽', pay(1500, () => setNeon(P.car, col))]), ['Снять неон', '', () => { setNeon(P.car, null); garageMenu(P.car); return 'keep'; }], ['Назад', '', () => { garageMenu(P.car); return 'keep'; }]]); return 'keep'; }]);
+  items.push(['🛞 Диски', '600 ₽', () => { showMenu('Диски', 'Гоша: «Золотые — для пацанов»', [...RIMS.map(([n, col]) => [n, '600 ₽', pay(600, () => { P.car.rimCol = col; })]), ['Назад', '', () => { garageMenu(P.car); return 'keep'; }]]); return 'keep'; }]);
+  items.push(['🛡 Бронирование', c.armor ? 'есть' : '2 500 ₽', c.armor ? () => 'Уже бронированная' : pay(2500, () => { c.armor = 1; c.hp = c.T.hp * 1.6; toast('🛡 Машина выдержит в 1.6 раза больше', 'good', 1800); })]);
+  items.push(['🚀 Нитро+', c.nitroK ? 'стоит' : '1 200 ₽', c.nitroK ? () => 'Уже стоит' : pay(1200, () => { c.nitroK = 1.6; toast('🚀 Нитро мощнее и дольше', 'good', 1600); })]);
+  items.push(['Уехать', '', () => { }]);
+  showMenu('🔧 Автосервис «У Гоши»', `Тачка: ${c.T.name} · у тебя ${fmt(S.money)} ₽`, items);
 }
 function updGarage(dt) {
   if (!garageMk) return;
   garageMk.visible = !CS.on && !P.inside; garageMk.rotation.y += dt;
-  const c = P.car; if (!c || garageBusy || CS.on) return;
-  if (Math.hypot(c.x - GARAGE.x, c.z - GARAGE.z) > 3.2 || speedOf(c) > 4) return;
-  if (c.type === 'dozer' || c.type === 'bus' || c.tumble) return;
-  const price = 400;
-  if (S.money < price) { if (!c.garageWarn) { c.garageWarn = 1; toast(`Гоша: «Ремонт — ${price} ₽. Приезжай с деньгами»`, 'bad', 2200); } return; }
-  garageBusy = true; c.vx = c.vz = 0; c.thr = 0;
-  fade(() => {
-    S.money -= price; updHud();
-    const col = pick(CAR_COLS.filter(x => x !== c.col)); const keepPaint = c.type === 'police' || c.type === 'taxi' || c.type === 'swat' || c.type === 'plow' || c.type === 'gt';
-    const n = rebuildCar(c, keepPaint ? c.col : col); P.car = n; n.driver = 'player';
-    sfx('cash'); let msg = `🔧 Гоша починил тачку${keepPaint ? '' : ' и перекрасил'}: <b>−${price} ₽</b>`;
-    if (S.wanted > 0 && S.wanted <= 2) { S.wanted = 0; updHud(); msg += '<br>Копы потеряли след 😎'; hype(6, 'evade'); }
-    toast(msg, 'good', 3200); setTimeout(() => { garageBusy = false; }, 4000);
-    n.x += Math.sin(n.yaw) * 5; n.z += Math.cos(n.yaw) * 5;
-  });
+  const c = P.car; if (!c || CS.on) return;
+  const inside = Math.hypot(c.x - GARAGE.x, c.z - GARAGE.z) < 3.4;
+  if (!inside) { garageBusy = false; return; }
+  if (garageBusy || speedOf(c) > 3 || c.type === 'dozer' || c.type === 'bus' || c.tumble) return;
+  garageBusy = true; c.vx = c.vz = 0; c.thr = 0; c.w = 0;
+  garageMenu(c);
 }
 
 /* =================== v6: street events, road works, potholes, ambulance =================== */
@@ -4817,8 +4844,91 @@ function updJob2(dt) {
     if (nb) jobObj(`🧹 Мусор: ${job2.got}/7 · ${T} с`, nb.x, nb.z, 'Ближайший пакет'); else { S.money += 150; updHud(); toast('🧹 Двор чистый! Премия <b>+150 ₽</b>', 'good', 2200); hype(4, 'fan'); endJob2(); }
   }
 }
+
+/* =================== v8: street races against AI racers =================== */
+const RACE = { on: false, start: null, cps: [], racers: [], cdT: 0, t: 0, ring: null, ring2: null, mk: null };
+function initRace() {
+  RACE.start = { x: roadPos(3), z: roadPos(5) + 3.5 };
+  const m = makeMarker(0xff1744, 3); m.position.set(RACE.start.x, 1.2, RACE.start.z); RACE.mk = m;
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.2), new THREE.MeshBasicMaterial({ map: signTex('🏁 ГОНКИ', '#111', '#fff', 256, 64), side: THREE.DoubleSide })); flag.position.y = 4.6; m.add(flag);
+  const rg = new THREE.TorusGeometry(4.6, .32, 8, 40);
+  RACE.ring = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.6, .2) })); RACE.ring.visible = false; scene.add(RACE.ring);
+  RACE.ring2 = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .35 })); RACE.ring2.scale.setScalar(.6); RACE.ring2.visible = false; scene.add(RACE.ring2);
+}
+function nearRaceStart() { return !RACE.on && RACE.start && P.car && !P.car.dead && !CS.on && Math.hypot(P.car.x - RACE.start.x, P.car.z - RACE.start.z) < 6 && speedOf(P.car) < 4; }
+// a loop of 9 intersections, no U-turns, ending back at the start
+function raceRoute() {
+  let i = 3, j = 5, pi = -1, pj = -1; const pts = [];
+  for (let k = 0; k < 9; k++) {
+    const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [i + a * 2, j + b * 2]).filter(([a, b]) => a >= 0 && b >= 0 && a <= NB && b <= NB && !(a === pi && b === pj));
+    const [ni, nj] = pick(opts); pi = i; pj = j; i = ni; j = nj; pts.push({ x: roadPos(i), z: roadPos(j) });
+  }
+  return pts;
+}
+function startRace() {
+  if (document.pointerLockElement) document.exitPointerLock();
+  const c = P.car; RACE.cps = raceRoute(); RACE.on = true; RACE.cdT = 3.5; RACE.t = 0; c.cp = 0; RACE.racers = [];
+  const s = Math.sin(c.yaw), co = Math.cos(c.yaw);
+  for (const [k, type] of [[-1, 'sport'], [1, pick(['gt', 'sport', 'taxi'])]]) {
+    const r = makeCar(type, pick([0xff1744, 0x00e5ff, 0xffea00, 0x76ff03])); r.x = c.x + co * k * 3.4; r.z = c.z - s * k * 3.4; r.yaw = c.yaw; r.y = groundY(r.x, r.z);
+    r.driver = 'racer'; r.keep = true; r.cp = 0; r.skill = rand(.82, .97); addDriver(r, 'ped'); cars.push(r); RACE.racers.push(r);
+  }
+  sfx('horn'); toast('🏁 Гонка! 9 чекпоинтов, приходи первым', '', 2200);
+}
+function endRace(msg, place) {
+  RACE.on = false; RACE.ring.visible = RACE.ring2.visible = false;
+  for (const r of RACE.racers) if (!r.removed && !r.dead) { r.keep = false; r.driver = 'npc'; initLaneAI(r, Math.round(Math.sin(r.yaw)), Math.round(Math.cos(r.yaw))); }
+  RACE.racers = []; if (msg) toast(msg, place === 1 ? 'good' : '', 3200);
+  if (storyObj) setObj(...storyObj); else setObj('');
+}
+function raceProgress(c) { const t = RACE.cps[Math.min(c.cp, RACE.cps.length - 1)]; return c.cp * 1000 - Math.hypot(t.x - c.x, t.z - c.z); }
+function aiRace(c, dt) {
+  if (!RACE.on || RACE.cdT > 0) { c.thr = 0; c.brake = 1; c.steer = 0; return; }
+  const t = RACE.cps[c.cp], nx = RACE.cps[Math.min(c.cp + 1, RACE.cps.length - 1)];
+  if (!t) { c.thr = 0; c.brake = 1; return; }
+  const dx = t.x - c.x, dz = t.z - c.z, d = Math.hypot(dx, dz);
+  if (d < 9) { c.cp++; return; }
+  let want = Math.atan2(dx, dz);
+  const pr = 6 + speedOf(c) * .35, lb = pointBlocked(c.x + Math.sin(c.yaw + .35) * pr, c.z + Math.cos(c.yaw + .35) * pr), rb = pointBlocked(c.x + Math.sin(c.yaw - .35) * pr, c.z + Math.cos(c.yaw - .35) * pr);
+  if (lb && !rb) want = c.yaw - .8; else if (rb && !lb) want = c.yaw + .8;
+  const diff = angDiff(c.yaw, want), turn = Math.abs(angDiff(Math.atan2(dx, dz), Math.atan2(nx.x - t.x, nx.z - t.z)));
+  const vmax = d < 30 && turn > .8 ? 13 : c.T.vmax * c.skill, sp = fwdSpeed(c);
+  c.stuckT = (c.stuckT || 0) + (Math.abs(sp) < 1.2 ? dt : -dt); c.stuckT = Math.max(0, c.stuckT);
+  if (c.stuckT > 1.4) { c.revT = 1.2; c.stuckT = 0; }
+  if (c.revT > 0) { c.revT -= dt; c.thr = -1; c.brake = 0; c.steer = diff > 0 ? 1 : -1; return; }
+  c.thr = sp < vmax ? 1 : 0; c.brake = sp > vmax + 2 ? 1 : 0; c.steer = clamp(-diff * 2.4, -1, 1); c.hand = Math.abs(diff) > .9 && sp > 15;
+}
+function updRace(dt) {
+  if (!RACE.start) return;
+  RACE.mk.visible = !RACE.on && !CS.on && !P.inside; RACE.mk.rotation.y += dt;
+  if (!RACE.on) return;
+  const c = P.car;
+  if (!c || c.dead || CS.on) { endRace('🏁 Гонка сорвана'); return; }
+  if (RACE.cdT > 0) {
+    const prev = Math.ceil(RACE.cdT); RACE.cdT -= dt; const now = Math.ceil(RACE.cdT);
+    c.vx *= .8; c.vz *= .8;
+    if (now !== prev) { if (now > 0) { toast(`<b style="font-size:28px">${now}</b>`, '', 800); sfx('click'); } else { toast('<b style="font-size:28px">ПОГНАЛИ!</b>', 'good', 900); sfx('horn'); } }
+  }
+  RACE.t += dt;
+  const t = RACE.cps[c.cp];
+  if (t && Math.hypot(t.x - c.x, t.z - c.z) < 10) { c.cp++; sfx('cash', .5); if (c.cp < RACE.cps.length) toast(`✅ Чекпоинт ${c.cp}/${RACE.cps.length}`, '', 700); }
+  if (c.cp >= RACE.cps.length) {
+    const place = 1 + RACE.racers.filter(r => r.cp >= RACE.cps.length && r.finT !== undefined && r.finT < RACE.t).length;
+    const prize = [0, 2500, 1000, 300][place];
+    S.money += prize; updHud(); hype(place === 1 ? 15 : 5, 'fan');
+    if (place === 1) chatMsg(pick(['ЧЕМПИОН 🏆', 'Мелстрой — Доминик Торетто', 'вот это скорость!!!']), 'hot');
+    endRace(`🏁 Финиш! Место: <b>${place}</b> · ${RACE.t.toFixed(1)} с · <b>+${fmt(prize)} ₽</b>`, place); return;
+  }
+  for (const r of RACE.racers) if (r.cp >= RACE.cps.length && r.finT === undefined) r.finT = RACE.t;
+  // rings: current checkpoint and the next one
+  const nx = RACE.cps[c.cp + 1];
+  RACE.ring.visible = !!t; if (t) { RACE.ring.position.set(t.x, 4.2, t.z); RACE.ring.lookAt(nx ? nx.x : c.x, 4.2, nx ? nx.z : c.z); RACE.ring.rotation.z += dt; }
+  RACE.ring2.visible = !!nx; if (nx) { RACE.ring2.position.set(nx.x, 3, nx.z); RACE.ring2.lookAt(t.x, 3, t.z); }
+  const all = [c, ...RACE.racers.filter(r => !r.removed && !r.dead)].sort((a, b) => raceProgress(b) - raceProgress(a));
+  if (t) jobObj(`🏁 Позиция ${all.indexOf(c) + 1}/${all.length} · чекпоинт ${c.cp + 1}/${RACE.cps.length}`, t.x, t.z, `${RACE.t.toFixed(1)} с`);
+}
 /* =================== START =================== */
-storyPOI(); initDoorMarkers(); initRoadStuff(); initProps(); initLampPools(); initPickups(); initWinter(); initBirds(); initLife2(); initGarage(); initEvents();
+storyPOI(); initDoorMarkers(); initRoadStuff(); initProps(); initLampPools(); initPickups(); initWinter(); initBirds(); initLife2(); initGarage(); initEvents(); initRace();
 upgradeMats(city);
 buildPlayerModel();
 function enterInteriorNow(d) { const I = interiors[d.id] || buildInterior(d); P.inside = I; P.x = I.X; P.z = I.Z + 2; P.yaw = Math.PI; camYaw = Math.PI; setIndoor(true); }
@@ -4846,4 +4956,4 @@ $('#play').onclick = () => {
   chatMsg('СТРИМ НАЧАЛСЯ 🔴🔴🔴', 'hot', 'Мелстрой');
 };
 $('#reset').onclick = () => { if (confirm('Стереть сохранение и начать заново?')) { localStorage.removeItem('gm2save'); location.reload(); } };
-window.__gm = { ROADWORK, job2, startCourier, startJanitor, hitPanels, dent, EV: { evCrash, evFight, evCopChase, evBabki, evDrunkSanta }, SCENES, get amb() { return amb; }, cycleWeapon, GPS, openBigMap, closeBigMap, GARAGE, makeCar, groundY, unflipCar, startTumble, get camera() { return camera; }, P, S, cars, chars, props, doors, POI, TOD, step, renderFrame, enterCar, exitCar, enterInterior, leaveInterior, spawnChar, spawnTraffic, addWanted, input, explosion, knockPlayer, humans, get FPS() { return FPS; }, get mission() { return RT.run; }, runMission, CS, RT, MISSIONS, get kidHits() { return kidHits; }, set kidHits(v) { kidHits = v; }, get heli() { return heli; }, setCam(y, p) { camYaw = y; camPitch = p; }, render() { for (let i = 0; i < 40; i++) updCamera(.05); renderFrame(0); }, get playing() { return playing; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; } };
+window.__gm = { scene, RACE, startRace, nearRaceStart, garageMenu, setNeon, ROADWORK, job2, startCourier, startJanitor, hitPanels, dent, EV: { evCrash, evFight, evCopChase, evBabki, evDrunkSanta }, SCENES, get amb() { return amb; }, cycleWeapon, GPS, openBigMap, closeBigMap, GARAGE, makeCar, groundY, unflipCar, startTumble, get camera() { return camera; }, P, S, cars, chars, props, doors, POI, TOD, step, renderFrame, enterCar, exitCar, enterInterior, leaveInterior, spawnChar, spawnTraffic, addWanted, input, explosion, knockPlayer, humans, get FPS() { return FPS; }, get mission() { return RT.run; }, runMission, CS, RT, MISSIONS, get kidHits() { return kidHits; }, set kidHits(v) { kidHits = v; }, get heli() { return heli; }, setCam(y, p) { camYaw = y; camPitch = p; }, render() { for (let i = 0; i < 40; i++) updCamera(.05); renderFrame(0); }, get playing() { return playing; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; } };

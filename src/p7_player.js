@@ -6,6 +6,7 @@ const WEAPONS = {
   pistol: { name: 'Пистолет', icon: '🔫', dmg: 34, range: 45, rate: .3, snd: 'pistol', price: 500, ammoPrice: 100, ammoPack: 36 },
   uzi: { name: 'Узи', icon: '💥', dmg: 17, range: 38, rate: .085, snd: 'smg', price: 2500, ammoPrice: 300, ammoPack: 120 },
   shotgun: { name: 'Дробовик', icon: '🧨', dmg: 20, pellets: 7, range: 22, rate: .85, snd: 'shotgun', price: 4000, ammoPrice: 250, ammoPack: 24 },
+  snowball: { name: 'Снежки', icon: '❄️', dmg: 0, range: 30, rate: .55, throw: true },
   rpg: { name: 'РПГ', icon: '🚀', dmg: 200, range: 80, rate: 1.4, snd: 'rpg', price: 9000, ammoPrice: 900, ammoPack: 4, rocket: true },
 };
 const OUTFITS = [
@@ -36,7 +37,10 @@ function knockPlayer(vx, vy, vz) {
 }
 
 /* =================== INPUT =================== */
-const input = { mx: 0, mz: 0, fire: false, jump: false, act: false, keys: {} };
+const input = { mx: 0, mz: 0, fire: false, jump: false, act: false, keys: {}, gas: false, brk: false, sl: false, sr: false, nitro: false, hand: false };
+const SET = Object.assign({ carCtrl: isMobile ? 'buttons' : 'joy', sens: 1, vol: .8 }, JSON.parse(localStorage.getItem('gm2set') || '{}'));
+function saveSet() { localStorage.setItem('gm2set', JSON.stringify(SET)); document.body.classList.toggle('joycar', SET.carCtrl !== 'buttons'); if (master) master.gain.value = .7 * SET.vol; }
+document.body.classList.toggle('joycar', SET.carCtrl !== 'buttons');
 let camYaw = Math.PI, camPitch = .26, camDragT = 0, camDist = 0;
 const joyEl = $('#joy'), joyKnob = joyEl.firstElementChild;
 let joyId = null, joyO = { x: 0, y: 0 }, lookId = null, lookLast = null;
@@ -44,7 +48,7 @@ const isBtn = e => e.target.closest && e.target.closest('.btn,#menu,#call,.scr')
 addEventListener('pointerdown', e => {
   if (isBtn(e) || !playing) return;
   if (e.pointerType === 'mouse') { if (!document.pointerLockElement && !TEST) canvas.requestPointerLock?.(); else if (document.pointerLockElement) input.fire = true; return; }
-  if (e.clientX < innerWidth * .45 && joyId === null) {
+  if (e.clientX < innerWidth * .45 && joyId === null && !(P.car && SET.carCtrl === 'buttons')) {
     joyId = e.pointerId; joyO = { x: e.clientX, y: e.clientY };
     joyEl.style.display = 'block'; joyEl.style.left = (e.clientX - 60) + 'px'; joyEl.style.top = (e.clientY - 60) + 'px';
   } else if (lookId === null) { lookId = e.pointerId; lookLast = { x: e.clientX, y: e.clientY }; }
@@ -56,7 +60,7 @@ addEventListener('pointermove', e => {
     if (d > m) { dx = dx / d * m; dy = dy / d * m; }
     input.mx = dx / m; input.mz = dy / m; joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
   } else if (e.pointerId === lookId) {
-    camYaw -= (e.clientX - lookLast.x) * .0075; camPitch = clamp(camPitch + (e.clientY - lookLast.y) * .005, -.35, 1.1);
+    camYaw -= (e.clientX - lookLast.x) * .0075 * SET.sens; camPitch = clamp(camPitch + (e.clientY - lookLast.y) * .005 * SET.sens, -.35, 1.1);
     lookLast = { x: e.clientX, y: e.clientY }; camDragT = 1.5;
   }
 });
@@ -70,6 +74,12 @@ function holdBtn(id, on, off) { const b = $(id); b.addEventListener('pointerdown
 let hornT = 0;
 holdBtn('#bFire', () => input.fire = true, () => input.fire = false);
 holdBtn('#bJump', () => input.jump = true);
+holdBtn('#bGas', () => input.gas = true, () => input.gas = false);
+holdBtn('#bBrake', () => input.brk = true, () => input.brk = false);
+holdBtn('#bLeft', () => input.sl = true, () => input.sl = false);
+holdBtn('#bRight', () => input.sr = true, () => input.sr = false);
+holdBtn('#bNitro', () => input.nitro = true, () => input.nitro = false);
+holdBtn('#bHand', () => input.hand = true, () => input.hand = false);
 holdBtn('#bAct', () => input.act = true);
 holdBtn('#bWep', () => cycleWeapon());
 holdBtn('#bHorn', () => { sfx('horn'); hornT = .6; });
@@ -126,7 +136,8 @@ function updPlayerFoot(dt) {
   for (const c of cars) { if (Math.abs(c.y - P.y) > 1.8) continue; const [lx, lz] = toLocal(c, P.x, P.z); const hw = c.T.W / 2 + .38, hl = c.T.L / 2 + .38; if (Math.abs(lx) < hw && Math.abs(lz) < hl) { if (hw - Math.abs(lx) < hl - Math.abs(lz)) { const [wx, wz] = toWorld(c, Math.sign(lx) * hw, lz); P.x = wx; P.z = wz; } else { const [wx, wz] = toWorld(c, lx, Math.sign(lz) * hl); P.x = wx; P.z = wz; } } }
   if (!P.inside) { P.x = clamp(P.x, -LIMIT, LIMIT); P.z = clamp(P.z, -LIMIT, LIMIT); footVsProps(); }
   P.aimT -= dt;
-  const A = h.anim; A.speed = P.air ? 0 : sp; A.mode = P.air ? 'air' : P.getupT > 0 ? 'getup' : 'idle'; A.weapon = S.cur; A.aim = P.aimT > 0 ? 1 : 0; A.pitch = clamp(-(camPitch - .26) * .8, -.6, .6);
+  const A = h.anim; A.speed = P.air ? 0 : sp; A.mode = P.air ? 'air' : P.getupT > 0 ? 'getup' : A.throwT > 0 ? 'throw' : 'idle'; if (A.throwT > 0) A.throwT -= dt; A.weapon = S.cur; A.aim = P.aimT > 0 ? 1 : 0; A.pitch = clamp(-(camPitch - .26) * .8, -.6, .6);
   animate(h, dt);
+  if (!P.inside && !P.air) footprints(h, P.x, P.z, P.yaw, sp);
   h.root.position.set(P.x, P.y, P.z); h.root.rotation.y = P.yaw; h.visible = true; h.carMat = null;
 }

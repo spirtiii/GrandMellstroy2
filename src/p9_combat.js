@@ -24,11 +24,17 @@ function playerCombat(dt) {
   P.fireCd -= dt;
   const W = WEAPONS[S.cur];
   const inCar = !!P.car;
-  if (inCar && (W.melee || W.rocket)) { crossEl.style.display = 'none'; return; }
+  if (inCar && (W.melee || W.rocket || W.throw)) { crossEl.style.display = 'none'; return; }
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
   curTarget = W.melee ? null : findTarget(W.range, fx, fz, P.x, P.z, inCar ? .6 : .42);
   crossEl.style.display = W.melee ? 'none' : 'block'; crossEl.classList.toggle('lock', !!curTarget);
   if (!input.fire || P.fireCd > 0 || P.downT > 0 || P.getupT > 0) return;
+  if (W.throw) {
+    P.fireCd = W.rate; P.aimT = .8; const tgt = curTarget; const yaw = tgt ? Math.atan2(tgt.x - P.x, tgt.z - P.z) : camYaw; if (!inCar) P.yaw = yaw; P.h.anim.throwT = .45; P.h.anim.mode = 'throw';
+    const d = tgt ? Math.hypot(tgt.x - P.x, tgt.z - P.z) : 18; const tx = tgt ? tgt.x : P.x + Math.sin(yaw) * d, tz = tgt ? tgt.z : P.z + Math.cos(yaw) * d, ty = tgt ? (tgt.y || 0) + 1.2 : P.y + 1.4 - Math.sin(camPitch - .26) * d * .5;
+    setTimeout(() => throwSnowball('player', P.x + Math.sin(yaw) * .4, (P.car ? P.car.y + 1.5 : P.y + 1.6), P.z + Math.cos(yaw) * .4, tx, ty, tz), 180); sfx('whoosh', .3);
+    input.fire = input.keys.KeyJ || false; return;
+  }
   if (!W.melee && (S.ammo[S.cur] || 0) <= 0) { toast('Нет патронов — купи у Палыча', 'bad', 1500); S.cur = 'fist'; updHud(); P.fireCd = .5; return; }
   P.fireCd = W.rate * (inCar ? 1.3 : 1); P.aimT = 1;
   const tgt = curTarget;
@@ -92,7 +98,7 @@ function updRockets(dt) {
     const r = rockets[i]; r.t -= dt; r.p.addScaledVector(r.v, dt); r.m.position.copy(r.p); r.m.lookAt(r.p.x + r.v.x, r.p.y + r.v.y, r.p.z + r.v.z);
     fire(r.p.x, r.p.y, r.p.z, .9); if (Math.random() < .6) smoke(r.p.x, r.p.y, r.p.z, 0xbbbbbb, 1.6, 1.2);
     let boom = r.t <= 0 || r.p.y < groundY(r.p.x, r.p.z) + .1 || pointBlocked(r.p.x, r.p.z, r.p.y);
-    if (!boom) for (const c of cars) if (Math.hypot(c.x - r.p.x, c.z - r.p.z) < 2.3 && r.p.y < c.y + 2.2 && c !== P.car) { boom = true; break; }
+    if (!boom) for (const c of cars) if (Math.hypot(c.x - r.p.x, c.z - r.p.z) < 2.6 && r.p.y < c.y + c.T.roof + .3 && c !== P.car) { boom = true; damageCar(c, 150, 'player'); break; }
     if (!boom) for (const c of chars) if (!c.dead && Math.hypot(c.x - r.p.x, c.z - r.p.z) < .9 && r.p.y < 2.2) { boom = true; break; }
     if (!boom && heli && !heli.dead && r.p.distanceTo(V3(heli.x, heli.y, heli.z)) < 3) { boom = true; heli.hp = 0; heli.dead = true; heli.vy = 0; }
     if (boom) { sfx('boom', volAt(r.p.x, r.p.z) + .3); explosion(r.p.x, r.p.y, r.p.z, 8, 'player', null); scene.remove(r.m); rockets.splice(i, 1); }
@@ -126,9 +132,16 @@ function exitCar(force) {
 }
 function updPlayerCar(dt) {
   const c = P.car; const { mx, mz } = readMove();
-  const thr = -mz;
-  c.thr = Math.abs(thr) < .15 ? 0 : thr; c.steer = Math.abs(mx) < .1 ? 0 : clamp(mx * 1.15, -1, 1);
-  c.hand = input.keys.Space || $('#bJump').classList.contains('on'); c.brake = 0;
+  let thr = -mz, st = mx;
+  if (input.gas) thr = 1; else if (input.brk) thr = -1;
+  if (input.sl || input.sr) { P.steerBtn = clamp((P.steerBtn || 0) + ((input.sr ? 1 : 0) - (input.sl ? 1 : 0)) * dt * 5, -1, 1); st = P.steerBtn; } else P.steerBtn = 0;
+  c.thr = Math.abs(thr) < .15 ? 0 : thr; c.steer = Math.abs(st) < .1 ? 0 : clamp(st * 1.15, -1, 1);
+  c.hand = input.keys.Space || input.hand; c.brake = 0;
+  // nitro
+  P.nitro = P.nitro ?? 1; const boost = (input.nitro || input.keys.ShiftLeft) && P.nitro > .02 && c.ground && !c.dead;
+  if (boost) { P.nitro = Math.max(0, P.nitro - dt * .28); const s0 = Math.sin(c.yaw), c0 = Math.cos(c.yaw); c.vx += s0 * c.T.acc * 1.4 * dt; c.vz += c0 * c.T.acc * 1.4 * dt; const [ex, ez] = toWorld(c, 0, -c.T.L / 2 - .3); fireP.emit(ex, c.y + .4, ez, -s0 * 8, .3, -c0 * 8, pick([0x4fc3f7, 0xffffff, 0x80d8ff]), 1.1, .18, 1, -.5); if (!P.nitroSnd) { sfx('nitro', .6); P.nitroSnd = true; } shakeT = Math.max(shakeT, .05); }
+  else { P.nitro = Math.min(1, P.nitro + dt * .06); P.nitroSnd = false; }
+  P.boost = boost; $('#bNitro').style.setProperty('--n', Math.round(P.nitro * 100) + '%');
   input.jump = false;
   P.x = c.x; P.z = c.z; P.y = c.y; P.speed = speedOf(c);
   const vF = fwdSpeed(c);
@@ -148,9 +161,9 @@ function updCars(dt) {
     else if (c.hp < c.T.hp * .4 && Math.random() < dt * 5) { const [sx, sz] = toWorld(c, 0, c.T.L / 2 - .5); smoke(sx, c.y + c.T.belt, sz, 0x9e9e9e, 2, 1.2); }
     if (c.driver === 'npc' && c.ai) { if (c.ai.mode === 'angry') { c.ai.t -= dt; aiPursue(c, dt, .85); if (c.ai.t <= 0 || P.inside) c.ai.mode = 'flee', c.ai.t = 5; } else if (c.ai.mode === 'chase') aiPursue(c, dt); else aiLane(c, dt); }
     else if (c.driver === 'cop') { const d = aiPursue(c, dt); if (!P.car && d < 13 && speedOf(c) < 3) { exitDriver(c); } if (P.car && speedOf(P.car) < 1.5 && d < 10) { c.slowT = (c.slowT || 0) + dt; if (c.slowT > 2.5) exitDriver(c); } if (S.wanted === 0) { c.driver = 'npc'; initLaneAI(c, Math.abs(Math.sin(c.yaw)) > .7 ? Math.sign(Math.sin(c.yaw)) : 0, Math.abs(Math.sin(c.yaw)) > .7 ? 0 : Math.sign(Math.cos(c.yaw))); } }
-    else if (c.driver !== 'player') { c.thr = 0; c.brake = 1; c.steer = 0; c.hand = false; }
+    else if (c.driver !== 'player' && c.driver !== 'script') { c.thr = 0; c.brake = 1; c.steer = 0; c.hand = false; }
     carPhysics(c, dt);
-    carVsProps(c);
+    carVsProps(c); carVsDrifts(c); carVsSnowmen(c); carTracks(c, dt); if (c.type === 'plow') plowWork(c, dt);
     placeCar(c, dt);
     if (c.dh) { c.dh.carMat = seatMatrix(c, c.dh.carMat || new THREE.Matrix4()); c.dh.anim.steer = c.steer; if (c.g.visible) animate(c.dh, dt); c.dh.visible = c.g.visible; }
   }
@@ -184,4 +197,12 @@ function populate(dt) {
     for (const c of cars) if (c.roadblock && !near(c, 60)) { removeCar(c); break; }
   }
   updGangs();
+  // winter life: janitors, snowplows, kids, dogs
+  const jan = chars.filter(c => c.job === 'janitor' && !c.dead).length;
+  if (jan < 3) { const n = NAV[irand(0, NAV.length - 1)], d = Math.hypot(n.x - P.x, n.z - P.z); if (d > 35 && d < 90) { const j = spawnChar('ped', n.x, n.z, { shovel: true, vest: 0xff6d00, hat: 'ushanka', winter: false }); j.job = 'janitor'; j.node = j.target = NAV.indexOf(n); } }
+  if (cars.filter(c => c.type === 'plow').length < 2) spawnTraffic('plow', P.x, P.z, 60, 140);
+  const kidGroups = new Set(chars.filter(c => c.job === 'kid' && !c.dead).map(c => c.group));
+  if (kidGroups.size < 2) { const n = NAV[irand(0, NAV.length - 1)], d = Math.hypot(n.x - P.x, n.z - P.z); if (d > 40 && d < 100) spawnKidGroup(n.x, n.z); }
+  for (const g of kidGroups) if (g && Math.hypot(g.x - P.x, g.z - P.z) > 130) g.kids.forEach(k => k.removed || removeChar(k));
+  if (dogs.length < 5) { const o = chars.find(c => c.kind === 'ped' && !c.job && !c.dog && !c.dead && c.state === 'walk' && Math.hypot(c.x - P.x, c.z - P.z) > 30); if (o) makeDog(o); }
 }

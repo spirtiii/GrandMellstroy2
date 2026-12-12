@@ -14,11 +14,11 @@ const PALETTES = [
 ];
 const facadeMats = PALETTES.map((P, i) => groundAO(pbr('facade' + i, { orm: true, emis: 'facade' + i + '_e.jpg', ns: 1.3, aoI: 1 })));
 const shopTex = groundAO(pbr('shop', { orm: true, ao: false, emis: 'shop_e.jpg', ns: 1.2 }), .3, 1.5);
-const roofMat = pbr('roof', { rough: .95 });
-const concreteMat = pbr('concrete', { rough: .9 });
-const asphaltMat = Q.pbr ? wetSurface(pbr('asphalt', { rep: 70, orm: true, ao: false, ns: .8 }), TX('asphalt_orm.jpg', 70)) : pbr('asphalt', { rep: 70 });
-const sidewalkMat = Q.pbr ? wetSurface(pbr('sidewalk', { orm: true, ns: 1 }), TX('asphalt_orm.jpg', 70)) : pbr('sidewalk');
-const grassMat = (rep) => pbr('grass', { rep, ns: .7, rough: .95 });
+const roofMat = snowTop(pbr('roof', { rough: .95 }), 1, .3, .5);
+const concreteMat = snowTop(pbr('concrete', { rough: .9 }));
+const asphaltMat = wetSurface(Q.pbr ? pbr('asphalt', { rep: 70, orm: true, ao: false, ns: .8 }) : pbr('asphalt', { rep: 70 }), TX('asphalt_orm.jpg', 70));
+const sidewalkMat = wetSurface(Q.pbr ? pbr('sidewalk', { orm: true, ns: 1 }) : pbr('sidewalk'), TX('asphalt_orm.jpg', 70));
+const grassMat = (rep) => wetSurface(pbr('grass', { rep, ns: .7, rough: .95 }), TX('asphalt_orm.jpg', 70));
 const grassTex = canvasTex(4, 4, (g) => { g.fillStyle = '#5c9a3c'; g.fillRect(0, 0, 4, 4); });
 const waterMat = Q.pbr ? new THREE.MeshStandardMaterial({ color: 0x1e88c8, roughness: .04, metalness: .2, normalMap: TX('water_n.jpg', 2), normalScale: new THREE.Vector2(.6, .6), transparent: true, opacity: .88 }) : new THREE.MeshLambertMaterial({ color: 0x29b6f6 });
 const lineTex = canvasTex(32, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#f2f2f2'; g.fillRect(13, 0, 6, 36); });
@@ -150,9 +150,6 @@ for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) {
     if (sp === 'park') {
       const cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2;
       const f = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.4, .8, 24), concreteMat); f.position.set(cx, .6, cz); f.castShadow = f.receiveShadow = true; city.add(f);
-      const w = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.6, .1, 24), waterMat); w.position.set(cx, .95, cz); city.add(w);
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(.5, .8, 3.5, 10), new THREE.MeshLambertMaterial({ color: 0xd4af37 })); st.position.set(cx, 2.5, cz); st.castShadow = true; city.add(st);
-      const hd = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.2, 1.1), new THREE.MeshLambertMaterial({ color: 0xd4af37 })); hd.position.set(cx, 4.7, cz); hd.castShadow = true; city.add(hd);
       addBox(cx - 4, cx + 4, cz - 4, cz + 4, 1.2); POI.fountain = { x: cx, z: cz };
     } else { // park2 = skate/stunt park with ramps
       ramps.push({ x0: X0 + 8, x1: X0 + 20, z0: Z0 + 6, z1: Z0 + 12, axis: 'x', dir: 1, h: 2.6 });
@@ -223,7 +220,7 @@ for (let i = 0; i <= NB; i++) for (let j = 0; j < NB; j++) {
   const p = roadPos(i), a = blockMin(j);
   for (let t = 14; t < BLK - 10; t += 9) { if (Math.random() < .5) parkSpots.push({ x: p + 6.1, z: a + t, yaw: Math.PI }); if (Math.random() < .5) parkSpots.push({ x: p - 6.1, z: a + t, yaw: 0 }); if (Math.random() < .5) parkSpots.push({ x: a + t, z: p - 6.1, yaw: Math.PI / 2 }); if (Math.random() < .5) parkSpots.push({ x: a + t, z: p + 6.1, yaw: -Math.PI / 2 }); }
 }
-city.add(curbB.mesh(pbr('concrete', { color: 0xd8d2c8 })));
+city.add(curbB.mesh(snowTop(pbr('concrete', { color: 0xd8d2c8 }))));
 { const m = sideTopB.mesh(sidewalkMat, false); m.receiveShadow = true; city.add(m); }
 facB.forEach((b, i) => { if (b.p.length) city.add(b.mesh(facadeMats[i])); });
 if (shopB.p.length) city.add(shopB.mesh(shopTex));
@@ -256,9 +253,9 @@ instanced(new THREE.CylinderGeometry(.18, .28, 3, 7), Q.pbr ? new THREE.MeshStan
 const crownGeo = new THREE.IcosahedronGeometry(1.6, 1);
 { const pos = crownGeo.attributes.position; for (let i = 0; i < pos.count; i++) { const k = 1 + (Math.sin(i * 12.9898) * 43758.5 % 1) * .18; pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) * k * .9, pos.getZ(i) * k); } crownGeo.computeVertexNormals(); }
 const leafMat = Q.pbr ? new THREE.MeshStandardMaterial({ map: TX('leaves.png', 1, true), alphaTest: .5, side: THREE.DoubleSide, roughness: .85 }) : new THREE.MeshLambertMaterial({ map: TX('leaves.png', 1, true), alphaTest: .5, side: THREE.DoubleSide });
-windSway(leafMat, .05, 2.5);
+windSway(leafMat, .05, 2.5); snowTop(leafMat, .9, -.1, .45);
 const innerMat = Q.pbr ? new THREE.MeshStandardMaterial({ color: 0x2f6b28, roughness: .9, flatShading: true }) : new THREE.MeshLambertMaterial({ color: 0x3f8f3a, flatShading: true });
-windSway(innerMat, .03, 2.5);
+windSway(innerMat, .03, 2.5); snowTop(innerMat, 1, .1, .5);
 const cardGeo = (() => { // 4 crossed leaf cards around a sphere, centred at 0
   const parts = []; for (let k = 0; k < 4; k++) { const g = new THREE.PlaneGeometry(4.2, 3.6); g.rotateY(k * Math.PI / 4); g.translate(0, 0, 0); parts.push([g, new THREE.Matrix4()]); }
   for (let k = 0; k < 3; k++) { const g = new THREE.PlaneGeometry(3.6, 3.6); g.rotateX(-Math.PI / 2 + (k - 1) * .5); g.rotateY(k * 1.1); g.translate(0, .9 - k * .5, 0); parts.push([g, new THREE.Matrix4()]); }
@@ -333,7 +330,7 @@ function updLights() {
 }
 
 /* grass blades in parks (instanced, wind) */
-if (Q.grass) {
+if (Q.grass && false) { // winter: grass is under the snow
   const bg = new THREE.BufferGeometry();
   bg.setAttribute('position', new THREE.Float32BufferAttribute([-.05, 0, 0, .05, 0, 0, .025, .25, 0, -.025, .25, 0, 0, .5, .02], 3));
   bg.setAttribute('normal', new THREE.Float32BufferAttribute([0, .3, 1, 0, .3, 1, 0, .5, 1, 0, .5, 1, 0, 1, .3], 3));
@@ -341,7 +338,7 @@ if (Q.grass) {
   bg.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4]);
   const gm = windSway(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .9 }), .22, 0);
   const areas = ['park', 'park2'].map(k => POI[k]).filter(Boolean);
-  const per = Math.floor(Q.grass / areas.length);
+  const per = Math.floor(Q.grass / areas.length / 4);
   for (const a of areas) {
     const im = new THREE.InstancedMesh(bg, gm, per), o = new THREE.Object3D(); let n = 0;
     for (let t = 0; t < per * 3 && n < per; t++) {
@@ -350,7 +347,7 @@ if (Q.grass) {
       if (POI.fountain && Math.hypot(x - POI.fountain.x, z - POI.fountain.z) < 5) continue;
       if (rampY(x, z) > 0) continue;
       o.position.set(x, .24, z); o.rotation.set(rand(-.2, .2), rand(0, 6.28), rand(-.2, .2)); o.scale.set(rand(.8, 1.4), rand(.6, 1.5), 1); o.updateMatrix();
-      im.setMatrixAt(n, o.matrix); im.setColorAt(n, _c1.setHSL(rand(.22, .3), rand(.4, .6), rand(.4, .6))); n++;
+      im.setMatrixAt(n, o.matrix); im.setColorAt(n, _c1.setHSL(rand(.1, .14), rand(.3, .45), rand(.45, .65))); n++;
     }
     im.count = n; im.receiveShadow = true; im.computeBoundingSphere(); city.add(im);
   }

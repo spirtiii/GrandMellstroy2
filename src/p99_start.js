@@ -1,0 +1,30 @@
+/* =================== START =================== */
+storyPOI(); initDoorMarkers(); initProps(); initLampPools(); initPickups(); initWinter(); initBirds();
+upgradeMats(city);
+buildPlayerModel();
+function enterInteriorNow(d) { const I = interiors[d.id] || buildInterior(d); P.inside = I; P.x = I.X; P.z = I.Z + 2; P.yaw = Math.PI; camYaw = Math.PI; setIndoor(true); }
+if (!S.cars.length) S.cars = ['gelik'];
+S.cars.forEach((t, i) => spawnOwned(t, POI.mansion.x + 4 + i * 5.5, POI.mansion.z + 8, 0));
+enterInteriorNow(POI.mansion);
+camera.position.set(P.x, 3, P.z + 5);
+updHud(); updControls(); setObj('');
+for (let i = 0; i < 10; i++) spawnTraffic(pick(['sedan', 'sedan', 'taxi', 'van']), POI.mansion.x, POI.mansion.z, 30, 140);
+const savedTOD = TOD.t; TOD.t = 19.6 / 24; TOD.snow = .8;
+updEnv(0, true);
+requestAnimationFrame(frame);
+// loading: textures + shader pre-compile, then enable the play button
+const playBtn = $('#play'), progEl = $('#prog i'), loadEl = $('#load');
+let readyDone = false;
+function setProg(k, txt) { progEl.style.width = Math.round(k * 100) + '%'; if (txt) loadEl.textContent = txt; }
+function ready() { if (readyDone) return; readyDone = true; setProg(1, ''); playBtn.disabled = false; playBtn.textContent = 'ИГРАТЬ'; $('#prog').style.opacity = 0; }
+const loadPoll = setInterval(() => { const k = texTotal ? 1 - texPending / texTotal : 1; setProg(k * .8, `Текстуры ${Math.round(k * 100)}%`); if (texPending <= 0) { clearInterval(loadPoll); setProg(.85, 'Готовим шейдеры…'); const fin = () => { updEnv(0, true); ready(); }; (renderer.compileAsync ? renderer.compileAsync(scene, camera).then(fin, fin) : fin()); } }, 120);
+setTimeout(ready, 15000);
+if (S.story > 0 || S.money !== 300) $('#reset').style.display = '';
+$('#play').onclick = () => {
+  audioInit(); $('#title').style.display = 'none'; document.body.classList.remove('title'); playing = true; TOD.t = savedTOD; TOD.snow = .55; camera.position.set(P.x, 3, P.z + 5); updEnv(0, true);
+  try { if (isMobile && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => { }); screen.orientation?.lock?.('landscape').catch(() => { }); } catch (e) { }
+  if (S.story < MISSIONS.length) nextMissionT = 1; else TOD.snow = .5;
+  chatMsg('СТРИМ НАЧАЛСЯ 🔴🔴🔴', 'hot', 'Мелстрой');
+};
+$('#reset').onclick = () => { if (confirm('Стереть сохранение и начать заново?')) { localStorage.removeItem('gm2save'); location.reload(); } };
+window.__gm = { P, S, cars, chars, props, doors, POI, TOD, step, renderFrame, enterCar, exitCar, enterInterior, leaveInterior, spawnChar, spawnTraffic, addWanted, input, explosion, knockPlayer, humans, get FPS() { return FPS; }, get mission() { return RT.run; }, runMission, CS, RT, MISSIONS, get kidHits() { return kidHits; }, set kidHits(v) { kidHits = v; }, get heli() { return heli; }, setCam(y, p) { camYaw = y; camPitch = p; }, render() { for (let i = 0; i < 40; i++) updCamera(.05); renderFrame(0); }, get playing() { return playing; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; } };

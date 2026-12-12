@@ -2,7 +2,7 @@
 /* =================== AUDIO =================== */
 let AC = null, master = null, sfxBus = null;
 const loops = {};
-const music = new Audio('music.mp3'); music.loop = true; music.volume = .3;
+const music = new Audio(); music.preload = 'none'; music.loop = true; music.volume = .3; const _mp = music.play.bind(music); music.play = () => { if (!music.src) music.src = 'music.mp3'; return _mp(); };
 let noiseBuf = null;
 function noiseBuffer() { if (noiseBuf) return noiseBuf; const n = AC.sampleRate * 1; noiseBuf = AC.createBuffer(1, n, AC.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; return noiseBuf; }
 function mkLoop(name, kind, f, q = 1) {
@@ -15,7 +15,7 @@ function mkLoop(name, kind, f, q = 1) {
 }
 function audioInit() {
   if (AC) return; try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
-  master = AC.createGain(); master.gain.value = .7; master.connect(AC.destination);
+  master = AC.createGain(); master.gain.value = .7 * (typeof SET !== 'undefined' ? SET.vol : 1); master.connect(AC.destination);
   mkLoop('engine', 'sawtooth', 60); mkLoop('engine2', 'square', 30); mkLoop('siren', 'triangle', 700);
   mkLoop('skid', 'noise', 1800, 3); mkLoop('rain', 'noise', 3000, .3); mkLoop('rotor', 'noise', 120, .8); mkLoop('wind', 'noise', 500, .5);
 }
@@ -50,6 +50,13 @@ function sfx(type, vol = 1) {
     case 'win': tone(523, 523, .15, 'triangle', .25); tone(659, 659, .15, 'triangle', .25, .15); tone(784, 1046, .4, 'triangle', .25, .3); break;
     case 'donate': tone(1046, 1046, .12, 'sine', .25); tone(1568, 1568, .25, 'sine', .25, .12); break;
     case 'pickup': tone(600, 1200, .18, 'triangle', .22); break;
+    case 'crunch': noiseHit(.09, 2200 + Math.random() * 800, 1.5, .35, 'bandpass'); break;
+    case 'whoosh': noiseHit(.9, 1200, .7, .35, 'bandpass'); break;
+    case 'pop': noiseHit(.5, 300, .5, 1.1); noiseHit(.9, 3000, .4, .25, 'highpass'); break;
+    case 'bark': tone(520, 300, .12, 'sawtooth', .18); tone(480, 280, .12, 'sawtooth', .16, .18); break;
+    case 'snowhit': noiseHit(.15, 900, 1, .6, 'lowpass'); break;
+    case 'coo': tone(380, 320, .25, 'sine', .08); break;
+    case 'nitro': noiseHit(.8, 700, .6, .7, 'lowpass'); tone(90, 220, .6, 'sawtooth', .12); break;
     case 'splash': noiseHit(.5, 2500, .4, .4, 'highpass'); break;
   }
 }

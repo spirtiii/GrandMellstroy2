@@ -165,7 +165,7 @@ function updChar(c, dt) {
   c.x = clamp(c.x, -LIMIT, LIMIT); c.z = clamp(c.z, -LIMIT, LIMIT); c.y = groundY(c.x, c.z);
   const A = h.anim; A.speed = c.speed; A.mode = mode; A.weapon = c.weapon; A.aim = aim ? 1 : 0; A.pitch = 0;
   const near = Math.abs(c.x - camera.position.x) + Math.abs(c.z - camera.position.z) < 150;
-  h.visible = true; if (near) animate(h, dt);
+  h.visible = true; if (near) { animate(h, dt); if (c.speed > .5 && Math.abs(c.x - camera.position.x) + Math.abs(c.z - camera.position.z) < 40) footprints(h, c.x, c.z, c.yaw, c.speed, c.job === 'kid' ? .7 : 1); }
   h.root.position.set(c.x, c.y, c.z); h.root.rotation.y = c.yaw;
 }
 function updPed(c, dt, dP) {
@@ -188,11 +188,17 @@ function updPed(c, dt, dP) {
     if (dP > 1.4) moveChar(c, P.x - c.x, P.z - c.z, 5.5, dt); else { c.yaw = Math.atan2(P.x - c.x, P.z - c.z); c.fireCd -= dt; if (c.fireCd <= 0) { c.fireCd = .8; c.h.anim.punch = .28; c.h.anim.punchSide = !c.h.anim.punchSide; setTimeout(() => { if (!c.dead && Math.hypot(P.x - c.x, P.z - c.z) < 1.8 && !P.car) { hurtPlayer(6); sfx('punch', .6); } }, 140); } }
     return 'idle';
   }
+  if (c.state === 'play') return kidThink(c, dt, dP);
+  if (c.state === 'runner') { const dx = c.x - P.x, dz = c.z - P.z, d = Math.hypot(dx, dz) || 1; c.runA = c.runA ?? Math.atan2(dx, dz); if (Math.random() < dt * .6 || d < 6) c.runA = Math.atan2(dx, dz) + rand(-.7, .7); moveChar(c, Math.sin(c.runA), Math.cos(c.runA), d < 10 ? 6.6 : 5.2, dt); if (collideCircle(c, .38, 1)) c.runA += rand(1.5, 3); if (Math.random() < dt * .15) bubble(c, pick(['Хо-хо-хо!', 'Не догонишь!', 'Я олень! Я быстрый!']), 1.4); return 'panic'; }
+  if (c.state === 'actor') return c.actMode || 'idle';
   if (c.state === 'fan') {
     c.stateT -= dt; if (dP > 2.2 && c.stateT > 3) moveChar(c, P.x - c.x, P.z - c.z, 2.4, dt); else { c.yaw = Math.atan2(P.x - c.x, P.z - c.z); if (!c.photo) { c.photo = 1; bubble(c, pick(['*щёлк* 📸', 'Скину в тикток!', 'Спасибо, брат!']), 2); hype(1, 'fan'); } }
     if (c.stateT <= 0 || P.car) { c.state = 'walk'; } return c.photo ? 'phone' : 'idle';
   }
   // walk along nav graph
+  if (c.job === 'janitor') { const r = janitorThink(c, dt); if (r) return r; }
+  let phoneWalk = false;
+  if (!c.job && c.type !== 'fan') { const am = pedAmbient(c, dt, dP); if (am === 'phonewalk') phoneWalk = true; else if (am) return am; }
   if (c.type === 'fan' && !c.fanDone && dP < 10 && !P.car && !P.dead) { c.fanDone = true; c.state = 'fan'; c.stateT = 7; bubble(c, pick(['Мелстрой!!! Можно фотку?', 'О, это же он!', 'Брат, сфоткаемся?']), 2); return 'idle'; }
   if (dP < 4 && !P.car && !c.said && Math.random() < dt * .6) { c.said = true; bubble(c, pick(PED_LINES), 2.2); }
   const N = NAV[c.target];
@@ -205,7 +211,7 @@ function updPed(c, dt, dP) {
     return 'idle';
   }
   moveChar(c, dx, dz, c.crossing ? 2.3 : 1.6, dt);
-  return 'idle';
+  return phoneWalk ? 'phone' : 'idle';
 }
 function updFighter(c, dt, dP) {
   const isCop = c.kind === 'cop' || c.kind === 'swat';
@@ -299,8 +305,8 @@ function planNext(c) {
   ai.dx = nd[0]; ai.dz = nd[1];
 }
 function initLaneAI(c, dx, dz) { c.ai = { mode: 'lane', dx, dz, path: [], pi: 0, cruise: rand(10, 14), stuckT: 0, bumped: 0, angry: 0 }; planNext(c); }
-function spawnTraffic(type, nearX, nearZ, minD = 60, maxD = 140, driver = 'npc') {
-  for (let tries = 0; tries < 24; tries++) {
+function spawnTraffic(type, nearX, nearZ, minD = 60, maxD = 140, driver = 'npc', force = false) {
+  for (let tries = 0; tries < (force ? 300 : 24); tries++) {
     const horiz = Math.random() < .5, ri = irand(0, NB), dirS = Math.random() < .5 ? 1 : -1;
     const dx = horiz ? dirS : 0, dz = horiz ? 0 : dirS;
     const segI = irand(0, NB - 1), along = blockMin(segI) + rand(8, BLK - 8);
@@ -309,7 +315,7 @@ function spawnTraffic(type, nearX, nearZ, minD = 60, maxD = 140, driver = 'npc')
     const d = Math.hypot(x - nearX, z - nearZ); if (d < minD || d > maxD) continue;
     if (cars.some(c => Math.hypot(c.x - x, c.z - z) < 9)) continue;
     // avoid popping in right in front of the camera
-    _v.set(x, 1, z).project(camera); if (d < 90 && _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1) continue;
+    if (!force) { _v.set(x, 1, z).project(camera); if (d < 90 && _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1) continue; }
     const c = makeCar(type); c.x = x; c.z = z; c.yaw = Math.atan2(dx, dz); c.driver = driver; c.y = groundY(x, z);
     c.vx = dx * 8; c.vz = dz * 8;
     if (driver === 'npc') initLaneAI(c, dx, dz); else c.ai = { mode: 'chase' };

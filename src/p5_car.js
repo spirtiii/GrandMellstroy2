@@ -8,6 +8,8 @@ const CARS = {
   gelik: { name: 'Гелик Мелстроя', L: 4.7, W: 2.0, belt: 1.15, roof: 1.95, cr: -1.9, cf: .65, rs: .08, fs: .3, hood: .0, wb: 2.85, mass: 2400, acc: 12, vmax: 44, grip: 16, steer: .52, hp: 230, price: 25000, col: 0x111111, boxy: true },
   van: { name: 'Газель', L: 5.4, W: 2.05, belt: 1.2, roof: 2.45, cr: -2.6, cf: 1.6, rs: .02, fs: .55, hood: .25, wb: 3.3, mass: 2200, acc: 7, vmax: 28, grip: 13, steer: .5, hp: 160, boxy: true, vanBody: true },
   gt: { name: 'Мелстрой GT', L: 4.6, W: 2.0, belt: .72, roof: 1.1, cr: -1.25, cf: .5, rs: .8, fs: .8, hood: .12, wb: 2.7, mass: 1300, acc: 22, vmax: 66, grip: 23, steer: .5, hp: 110, col: 0xffb300 },
+  plow: { name: 'Снегоуборщик', L: 6.2, W: 2.3, belt: 1.35, roof: 2.9, cr: -2.9, cf: 1.9, rs: .02, fs: .35, hood: .3, wb: 3.6, mass: 5200, acc: 6, vmax: 22, grip: 14, steer: .45, hp: 400, boxy: true, vanBody: true, col: 0xff8f00 },
+  dozer: { name: 'Бульдозер Сани', L: 6.4, W: 3, belt: 1.6, roof: 3.4, cr: -1.6, cf: 1.2, rs: .02, fs: .2, hood: .2, wb: 3.8, mass: 9000, acc: 3, vmax: 6.5, grip: 20, steer: .5, hp: 450, boxy: true, vanBody: true, col: 0xffc400 },
   swat: { name: 'Спецназ', L: 5.4, W: 2.1, belt: 1.25, roof: 2.5, cr: -2.6, cf: 1.5, rs: .02, fs: .4, hood: .2, wb: 3.3, mass: 3000, acc: 10, vmax: 36, grip: 16, steer: .5, hp: 320, boxy: true, vanBody: true, col: 0x1a237e },
 };
 const CAR_COLS = [0xc62828, 0x1565c0, 0x2e7d32, 0xeeeeee, 0x424242, 0x6a1b9a, 0xef6c00, 0x00838f, 0x9e9d24, 0x795548, 0x90a4ae, 0x0d47a1, 0x880e4f];
@@ -50,8 +52,9 @@ function makeCar(type, col) {
   const T = CARS[type]; col = col ?? T.col ?? pick(CAR_COLS);
   const G0 = carGeos(type);
   const g = new THREE.Group();
-  const bodyMat = Q.phys ? new THREE.MeshPhysicalMaterial({ color: col, metalness: .45, roughness: .32, clearcoat: 1, clearcoatRoughness: .06, envMapIntensity: 1.2 })
+  const bodyMat0 = Q.phys ? new THREE.MeshPhysicalMaterial({ color: col, metalness: .45, roughness: .32, clearcoat: 1, clearcoatRoughness: .06, envMapIntensity: 1.2 })
     : Q.pbr ? new THREE.MeshStandardMaterial({ color: col, metalness: .5, roughness: .26, envMapIntensity: 1.25 }) : new THREE.MeshPhongMaterial({ color: col, specular: 0x777777, shininess: 70 });
+  const bodyMat = snowTop(bodyMat0, type === 'plow' ? .5 : .85, .6, .9);
   const bodyGeo = G0.bg.clone(); const orig = bodyGeo.attributes.position.array.slice();
   const body = new THREE.Mesh(bodyGeo, bodyMat); body.castShadow = true; body.receiveShadow = true;
   const vis = new THREE.Group(); g.add(vis); vis.add(body);
@@ -71,6 +74,11 @@ function makeCar(type, col) {
   }
   if (type === 'taxi') { const s = new THREE.Mesh(new THREE.BoxGeometry(.7, .24, .3), new STD({ color: 0xffffff, emissive: 0xfff59d, emissiveIntensity: .8 })); s.position.set(0, T.roof + .15, -.3); vis.add(s); const ch = new THREE.Mesh(new THREE.BoxGeometry(T.W + .13, .16, 3), new STD({ color: 0x111111 })); ch.position.set(0, .78, -.1); vis.add(ch); }
   if (type === 'gt' || type === 'sport') { const sp = new THREE.Mesh(new THREE.BoxGeometry(T.W - .1, .06, .45), plastic); sp.position.set(0, T.belt + .32, -T.L / 2 + .3); vis.add(sp); for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.06, .3, .1), plastic); p.position.set(s * .6, T.belt + .15, -T.L / 2 + .3); vis.add(p); } }
+  if (type === 'plow' || type === 'dozer') {
+    const bl = new THREE.Mesh(new THREE.BoxGeometry(T.W + .8, type === 'dozer' ? 1.6 : 1.1, .25), new STD({ color: type === 'dozer' ? 0x424242 : 0xff6d00 })); bl.position.set(0, type === 'dozer' ? .9 : .65, T.L / 2 + .5); bl.rotation.y = type === 'plow' ? -.35 : 0; bl.castShadow = true; vis.add(bl);
+    const bec = new THREE.Mesh(new THREE.BoxGeometry(.3, .2, .3), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1, .1) })); bec.position.set(0, T.roof + .1, T.cf - .4); vis.add(bec); lights = [bec, bec];
+    if (type === 'dozer') { for (const sd of [-1, 1]) { const tr = new THREE.Mesh(new THREE.BoxGeometry(.6, .9, T.L - .4), plastic); tr.position.set(sd * (T.W / 2 - .2), .45, 0); vis.add(tr); } }
+  }
   if (type === 'gelik') { const sw = new THREE.Mesh(new THREE.BoxGeometry(.7, .7, .2), plastic); sw.position.set(0, 1.25, -T.L / 2 - .12); vis.add(sw); for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(.1, .14, .2), chromeMat); m.position.set(s * (T.W / 2 + .1), T.belt + .15, T.cf - .2); vis.add(m); } }
   if (!Q.shadow) { const bl = new THREE.Mesh(new THREE.PlaneGeometry(T.W + 1, T.L + 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })); bl.position.y = .04; g.add(bl); }
   scene.add(g);

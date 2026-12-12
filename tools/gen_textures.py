@@ -307,3 +307,5 @@ def leaves(N=256):
 if __name__ == '__main__':
     which = sys.argv[1:] or ['asphalt', 'sidewalk', 'grass', 'roof', 'concrete', 'facades', 'shopfront', 'wood', 'tiles', 'leaves']
     for w in which: globals()[w]()
+
+# convert everything to WebP for faster loading:  python3 -c "..." (see repo history)

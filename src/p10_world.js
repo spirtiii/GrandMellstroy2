@@ -16,7 +16,7 @@ function buildInterior(d) {
   const box = (w, h, dd, x, z, col, y = 0, solid = true) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), lam(col)); m.position.set(X + x, y + h / 2, Z + z); m.castShadow = m.receiveShadow = true; grp.add(m); if (solid) addBox(X + x - w / 2, X + x + w / 2, Z + z - dd / 2, Z + z + dd / 2, y + h); return m; };
   const exitDoor = new THREE.Mesh(new THREE.PlaneGeometry(2, 3), lam(0x5d4037)); exitDoor.position.set(X, 1.5, Z + D / 2 - .02); exitDoor.rotation.y = Math.PI; grp.add(exitDoor);
   const spots = [{ x: X, z: Z + D / 2 - 1.2, label: 'ВЫЙТИ', icon: '🚪', fn: () => leaveInterior() }];
-  const lamp = new THREE.PointLight(0xfff3e0, 60, 30, 1.4); lamp.position.set(X, H - .5, Z); grp.add(lamp);
+  const lamp = new THREE.PointLight(0xfff3e0, Q.pbr ? 22 : 60, 30, 1.4); lamp.position.set(X, H - .5, Z); grp.add(lamp);
   const npcs = [];
   if (kind === 'house') {
     box(2.2, .5, 3.2, -W / 2 + 1.4, -D / 2 + 2, pick([0x5c6bc0, 0xef5350, 0x26a69a])); box(2.2, .3, .6, -W / 2 + 1.4, -D / 2 + .5, 0xffffff, .5);
@@ -126,12 +126,15 @@ let paused = false, radioOn = true;
 function openPause() {
   if (!playing) return; paused = true;
   const qn = { low: 'низкая', med: 'средняя', high: 'высокая' };
-  showMenu('Пауза', `Grand of Melstroy 2 · v3.0 · подписчиков: ${fmt(S.subs)}`, [
+  showMenu('Пауза', `Grand of Melstroy 2 · v4.0 ❄ · подписчиков: ${fmt(S.subs)}`, [
     ['▶ Продолжить', '', () => { paused = false; }],
     ['📻 Радио в машине: ' + (radioOn ? 'вкл' : 'выкл'), '', () => { radioOn = !radioOn; if (!radioOn) music.pause(); else if (P.car) music.play().catch(() => { }); paused = false; }],
     ['🎨 Графика: ' + qn[QUAL], 'перезапуск', () => { const n = { low: 'med', med: 'high', high: 'low' }[QUAL]; localStorage.setItem('gm2qual', n); save(); location.reload(); }],
     ['💾 Сохранить', '', () => { save(); toast('Сохранено', 'good'); paused = false; }],
-    ['🎮 Управление', '', () => { toast('Слева джойстик, справа свайп камерой. В машине: джойстик вверх — газ, вниз — тормоз, влево-вправо — руль, РУЧНИК — занос. Из машины можно стрелять.', '', 7000); paused = false; }],
+    ['🚗 Управление машиной: ' + (SET.carCtrl === 'buttons' ? 'кнопки' : 'джойстик'), '', () => { SET.carCtrl = SET.carCtrl === 'buttons' ? 'joy' : 'buttons'; saveSet(); openPause(); return 'keep'; }],
+    ['🎯 Чувствительность камеры: ' + SET.sens.toFixed(1), '', () => { SET.sens = SET.sens >= 2 ? .5 : +(SET.sens + .25).toFixed(2); saveSet(); openPause(); return 'keep'; }],
+    ['🔊 Громкость: ' + Math.round(SET.vol * 100) + '%', '', () => { SET.vol = SET.vol >= 1 ? 0 : +(SET.vol + .2).toFixed(1); saveSet(); openPause(); return 'keep'; }],
+    ['🎮 Подсказка по управлению', '', () => { toast('Пешком: слева джойстик, справа свайп камерой. В машине: стрелки — руль, ГАЗ, ТОРМОЗ (задний ход), НИТРО и РУЧНИК для заноса. Из машины можно стрелять.', '', 7000); paused = false; }],
   ]);
 }
 
@@ -185,7 +188,7 @@ function nextPax() {
   for (let k = 0; k < 40; k++) { const n = NAV[irand(0, NAV.length - 1)], d = Math.hypot(n.x - P.x, n.z - P.z); if (d < 60 || d > 180) continue; const p = spawnChar('ped', n.x, n.z, { keep: true }); p.state = 'taxi'; p.yaw = 0; job.pax = p; job.stage = 1; job.t = 60 + d / 8; bubble(p, '🚕 Такси!', 9999, 'tag', 2.5); return; }
 }
 function endJob(msg) { job.on = false; if (job.pax && !job.pax.removed) job.pax.keep = false; job.pax = null; job.stage = 0; if (msg) toast(msg, '', 1800); setObjTaxi(); }
-function setObjTaxi() { if (!mission) setObj(job.on ? (job.stage === 1 ? `🚕 Забери пассажира · ${Math.ceil(job.t)} с` : `🚕 Отвези пассажира · ${Math.ceil(job.t)} с`) : '', job.on ? (job.stage === 1 ? job.pax?.x : job.dest?.x) : undefined, job.on ? (job.stage === 1 ? job.pax?.z : job.dest?.z) : undefined); }
+function setObjTaxi() { if (!RT.run) setObj(job.on ? (job.stage === 1 ? `🚕 Забери пассажира · ${Math.ceil(job.t)} с` : `🚕 Отвези пассажира · ${Math.ceil(job.t)} с`) : '', job.on ? (job.stage === 1 ? job.pax?.x : job.dest?.x) : undefined, job.on ? (job.stage === 1 ? job.pax?.z : job.dest?.z) : undefined); }
 function updJob(dt) {
   $('#bJob').style.display = P.car && P.car.type === 'taxi' ? 'flex' : 'none';
   if (!job.on) return;
@@ -212,7 +215,7 @@ function initPickups() {
 function updPickups(dt) {
   for (const p of pickups) {
     if (p.cd > 0) { p.cd -= dt; p.s.visible = false; continue; }
-    const d = Math.abs(p.x - P.x) + Math.abs(p.z - P.z); p.s.visible = d < 90 && !P.inside; if (!p.s.visible) continue;
+    const d = Math.abs(p.x - P.x) + Math.abs(p.z - P.z); p.s.visible = d < 90 && !P.inside && !CS.on; if (!p.s.visible) continue;
     p.s.position.y = groundY(p.x, p.z) + 1 + Math.sin(GT.t * 3 + p.x) * .15;
     if (d < 1.8 && !P.car) {
       if (p.t === 'hp') { if (S.hp >= 100) continue; S.hp = Math.min(100, S.hp + 45); toast('❤️ +45 HP', 'good', 1100); }

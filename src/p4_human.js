@@ -56,7 +56,24 @@ function makeHuman(o = {}) {
   }
   if (col.stripe) { part('zip', 'spine', [.05, .5, .02], [0, .26, .13], col.stripe, 'chest'); part('collar', 'spine', [.4, .06, .26], [0, .53, 0], col.stripe, 'chest'); }
   if (col.cap) { part('cap', 'head', [.34, .1, .34], [0, .36, 0], col.cap, 'hair'); part('visor', 'head', [.3, .03, .16], [0, .32, .22], col.cap, 'hair'); }
+  if (o.kid) o.scale = .62;
   if (o.vest) part('vest', 'spine', [.5, .4, .29], [0, .3, 0], o.vest, 'chest');
+  // ---- winter clothes & story costumes ----
+  const W = o.winter ?? (o.cap === undefined && !o.santa && !o.stripes && !o.vest);
+  const hat = o.hat ?? (W ? pick(['ushanka', 'beanie', 'beanie', 'none', 'hood']) : 'none');
+  if (hat === 'ushanka') { const hc = pick([0x5d4037, 0x3e2723, 0x212121, 0x795548]); part('hat', 'head', [.36, .14, .36], [0, .37, 0], hc, 'hair'); part('flapL', 'head', [.06, .2, .26], [-.19, .2, 0], hc, 'hairB'); part('flapR', 'head', [.06, .2, .26], [.19, .2, 0], hc, 'hairB'); part('hatF', 'head', [.36, .1, .06], [0, .36, .17], hc, 'hair'); }
+  if (hat === 'beanie') { const hc = pick([0xd32f2f, 0x1565c0, 0xfbc02d, 0x2e7d32, 0x6a1b9a, 0xf5f5f5, 0x212121]); part('hat', 'head', [.34, .16, .34], [0, .36, 0], hc, 'hair'); part('pom', 'head', [.12, .12, .12], [0, .48, 0], 0xf5f5f5, 'hair'); }
+  if (hat === 'hood') part('hat', 'head', [.38, .3, .38], [0, .26, -.03], col.shirt, 'hair');
+  if (o.scarf ?? (W && Math.random() < .55)) part('scarf', 'neck', [.3, .12, .28], [0, -.02, 0], o.scarfCol ?? pick([0xc62828, 0x283593, 0xf9a825, 0x00695c, 0x6d4c41]), 'neck');
+  if (o.coat ?? (W && Math.random() < .6)) { const cc = new THREE.Color(col.shirt).multiplyScalar(.85).getHex(); part('coat', 'hips', [.4, .5, .27], [0, -.12, 0], cc, 'pelvis'); part('coatT', 'spine', [.5, .5, .29], [0, .26, 0], cc, 'chest'); }
+  if (o.beard) { part('beard', 'head', [.3, .26, .1], [0, .02, .14], o.beard, 'head'); part('must', 'head', [.2, .05, .06], [0, .1, .17], o.beard, 'head'); }
+  if (o.mustache) part('must', 'head', [.18, .05, .05], [0, .1, .16], o.mustache, 'head');
+  if (o.glasses) { part('glass', 'head', [.3, .06, .03], [0, .19, .16], 0x111111, 'head'); }
+  if (o.santa) { part('hat', 'head', [.34, .14, .34], [0, .37, 0], 0xc62828, 'hair'); part('hatT', 'head', [.22, .14, .22], [.05, .5, -.04], 0xc62828, 'hair'); part('pom', 'head', [.1, .1, .1], [.1, .6, -.06], 0xffffff, 'hair'); part('trim', 'head', [.37, .06, .37], [0, .3, 0], 0xffffff, 'hair'); part('belt', 'hips', [.4, .06, .26], [0, .1, 0], 0x212121, 'pelvis'); part('coat', 'hips', [.42, .5, .28], [0, -.12, 0], 0xc62828, 'pelvis'); }
+  if (o.bandage) { part('band', 'head', [.32, .08, .32], [0, .24, 0], 0xffffff, 'hair'); part('band2', 'head', [.08, .2, .02], [.06, .16, .16], 0xffffff, 'head'); }
+  if (o.apron) part('apron', 'spine', [.4, .6, .02], [0, .12, .14], 0xfafafa, 'chest');
+  if (o.shovel) { part('shaft', 'elR', [.04, .04, 1.3], [0, -.33, .3], 0x8d6e63, 'handR'); part('blade', 'elR', [.32, .03, .36], [0, -.33, .98], 0xff6d00, 'handR'); }
+  if (o.bag) part('bag', 'spine', [.5, .6, .4], [0, .35, -.32], 0xc62828, 'chest');
   part('gun', 'elR', [.07, .13, .4], [0, -.36, .14], 0x1b1b1b, 'handR');
   part('phone', 'elR', [.06, .14, .02], [.02, -.38, .06], 0x111111, 'handR');
   const h = { root, B, parts, col, anim: { mode: 'idle', speed: 0, ph: Math.random() * 6, t: 0, aim: 0, punch: 0, weapon: null, flinch: 0 }, rd: null, visible: true, gunOn: false, phoneOn: false, scale: o.scale || 1, carMat: null };
@@ -104,6 +121,24 @@ function animate(h, dt) {
     if (mode === 'panic') { B.shL.rotation.x = -2.7 + s * .3; B.shR.rotation.x = -2.7 - s * .3; B.elL.rotation.x = B.elR.rotation.x = -.7; B.shL.rotation.z = -.3; B.shR.rotation.z = .3; }
     if (mode === 'phone') { B.shR.rotation.x = -.5; B.shR.rotation.z = .35; B.elR.rotation.x = -2.5; B.head.rotation.y = .3; B.head.rotation.z = .15; }
   }
+  // emotes (story / ambient)
+  const et = a.t, es = Math.sin(et * 6), ec = Math.cos(et * 3);
+  if (mode === 'talk') { B.shR.rotation.x = -.6 + Math.sin(et * 2.3) * .35; B.elR.rotation.x = -.9 + Math.sin(et * 3.1) * .3; B.shL.rotation.x = -.3 + Math.sin(et * 1.7 + 1) * .2; B.elL.rotation.x = -.6; B.head.rotation.y = Math.sin(et * 1.3) * .2; B.head.rotation.x = Math.sin(et * 4) * .05; }
+  else if (mode === 'cry') { B.shL.rotation.x = B.shR.rotation.x = -2.1; B.elL.rotation.x = B.elR.rotation.x = -2.2; B.shL.rotation.z = .25; B.shR.rotation.z = -.25; B.head.rotation.x = .45; B.spine.rotation.x = .25 + Math.sin(et * 9) * .03; B.hips.position.y += Math.sin(et * 9) * .01; }
+  else if (mode === 'laugh') { B.spine.rotation.x = -.25 + Math.abs(es) * .12; B.head.rotation.x = -.35; B.shL.rotation.z = -.4; B.shR.rotation.z = .4; B.elL.rotation.x = B.elR.rotation.x = -1.3; B.shL.rotation.x = B.shR.rotation.x = -.3; B.hips.position.y += Math.abs(es) * .03; }
+  else if (mode === 'dance') { const b = Math.abs(Math.sin(et * 5)); B.hips.position.y = .9 + b * .1; B.hips.rotation.y = Math.sin(et * 2.5) * .4; B.spine.rotation.z = Math.sin(et * 5) * .15; B.shL.rotation.z = -1.4 - Math.sin(et * 5) * .8; B.shR.rotation.z = 1.4 - Math.sin(et * 5 + 1) * .8; B.elL.rotation.x = B.elR.rotation.x = -.8; B.thL.rotation.x = -b * .5; B.knL.rotation.x = b; B.thR.rotation.x = -(1 - b) * .4; B.knR.rotation.x = (1 - b) * .8; B.head.rotation.z = Math.sin(et * 5) * .2; }
+  else if (mode === 'hug') { B.shL.rotation.x = B.shR.rotation.x = -1.4; B.shL.rotation.z = .5; B.shR.rotation.z = -.5; B.elL.rotation.x = B.elR.rotation.x = -.9; B.spine.rotation.x = .1; B.head.rotation.z = .2; }
+  else if (mode === 'point') { B.shR.rotation.x = -1.55; B.elR.rotation.x = 0; B.head.rotation.y = .1; }
+  else if (mode === 'facepalm') { B.shR.rotation.x = -2.3; B.elR.rotation.x = -2.3; B.shR.rotation.z = -.35; B.head.rotation.x = .35; B.spine.rotation.x = .12; }
+  else if (mode === 'shrug') { B.shL.rotation.z = -.5; B.shR.rotation.z = .5; B.elL.rotation.x = B.elR.rotation.x = -1.4; B.shL.rotation.y = .5; B.shR.rotation.y = -.5; B.head.rotation.z = .2; B.spine.position.y = .1 + .03 * Math.abs(ec); }
+  else if (mode === 'wave') { B.shR.rotation.z = 2.5; B.elR.rotation.z = Math.sin(et * 8) * .5; B.elR.rotation.x = -.3; }
+  else if (mode === 'cheer') { B.shL.rotation.z = -2.6 - Math.abs(es) * .3; B.shR.rotation.z = 2.6 + Math.abs(es) * .3; B.hips.position.y += Math.abs(Math.sin(et * 7)) * .15; }
+  else if (mode === 'drunk') { B.spine.rotation.z = Math.sin(et * 1.3) * .25; B.head.rotation.z = Math.sin(et * 1.1 + 1) * .3; B.hips.rotation.z = Math.sin(et * 1.3) * .08; B.shR.rotation.x = -.8; B.elR.rotation.x = -1.6; }
+  else if (mode === 'kneel') { B.hips.position.y = .55; B.thL.rotation.x = -1.6; B.knL.rotation.x = 1.6; B.thR.rotation.x = 0; B.knR.rotation.x = 1.6; B.spine.rotation.x = .1; }
+  else if (mode === 'sitb') { B.hips.position.y = .55; B.thL.rotation.x = B.thR.rotation.x = -1.5; B.knL.rotation.x = B.knR.rotation.x = 1.5; B.shL.rotation.x = B.shR.rotation.x = -.3; B.elL.rotation.x = B.elR.rotation.x = -.9; }
+  else if (mode === 'lie') { B.hips.position.y = .2; B.hips.rotation.x = -1.5; }
+  else if (mode === 'shovel') { const k = (Math.sin(et * 5.5) + 1) / 2; B.spine.rotation.x = .3 + k * .35; B.spine.rotation.y = -.3 + k * .5; B.shR.rotation.x = -.6 - k * .9; B.shL.rotation.x = -.9 - k * .6; B.shL.rotation.z = .5; B.elL.rotation.x = B.elR.rotation.x = -.4; B.thL.rotation.x = -.3; B.knL.rotation.x = .5; B.hips.position.y = .9; }
+  else if (mode === 'throw') { const k = clamp(a.throwT / .45, 0, 1); B.shR.rotation.x = lerp(-1.8, -2.9, k); B.elR.rotation.x = lerp(-.1, -1.4, k); B.spine.rotation.y = lerp(.4, -.4, k); }
   // upper body overlays
   if (mode !== 'sit' && mode !== 'cower' && mode !== 'getup') {
     const w = a.weapon;

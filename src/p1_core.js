@@ -76,12 +76,12 @@ for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(
 
 /* ---------- texture loading ---------- */
 const texLoader = new THREE.TextureLoader(); const texCache = {};
-let texPending = 0; const texReady = [];
+let texPending = 0, texTotal = 0; const texReady = [];
 function TX(name, rep = 1, color = false) {
   const key = name + '|' + rep;
   if (texCache[key]) return texCache[key];
-  texPending++;
-  const t = texLoader.load('tex/' + name, () => { texPending--; if (!texPending) texReady.forEach(f => f()); }, undefined, () => { texPending--; });
+  texPending++; texTotal++;
+  const t = texLoader.load('tex/' + name.replace(/\.(jpg|png)$/, '.webp'), () => { texPending--; if (!texPending) texReady.forEach(f => f()); }, undefined, () => { texPending--; });
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = isMobile ? 4 : 8;
   if (color) t.colorSpace = THREE.SRGBColorSpace;
   return texCache[key] = t;
@@ -109,14 +109,63 @@ function groundAO(m, strength = .45, h = 3.2) {
   m.customProgramCacheKey = () => 'gao' + strength + h;
   return m;
 }
+/* ---------- winter: dynamic snow map (GPU render target, R = snow depth 0..1) ---------- */
+const SNOW = { ext: 340, res: { low: 512, med: 1024, high: 2048 }[QUAL] || 1024 };
+SNOW.rt = new THREE.WebGLRenderTarget(SNOW.res, SNOW.res, { depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
+SNOW.u = { uSnowMap: { value: SNOW.rt.texture }, uSnowExt: { value: SNOW.ext }, uSnowTop: { value: 1 } };
+const SNOW_GLSL = `
+uniform sampler2D uSnowMap; uniform float uSnowExt; uniform float uSnowTop; varying vec3 vSWP;
+float shash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+float snoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(shash(i), shash(i+vec2(1,0)), f.x), mix(shash(i+vec2(0,1)), shash(i+vec2(1,1)), f.x), f.y); }`;
+function addSWP(sh) {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSWP;').replace('#include <project_vertex>', `#include <project_vertex>
+    vec4 swp = vec4(transformed, 1.0);
+    #ifdef USE_INSTANCING
+    swp = instanceMatrix * swp;
+    #endif
+    vSWP = (modelMatrix * swp).xyz;`);
+  Object.assign(sh.uniforms, SNOW.u);
+}
+// ground: puddles in rain + dynamic snow (tracks, cleared lanes, footprints)
 function wetSurface(m, puddleTex) {
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uWet = SH.wet; sh.uniforms.uPud = { value: puddleTex };
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWet; uniform sampler2D uPud;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat pud = smoothstep(.35,.7,texture2D(uPud, vMapUv * .31).r) * uWet;\ndiffuseColor.rgb *= mix(1.0, .55, uWet) * mix(1.0, .7, pud);')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, roughnessFactor * .45, uWet); roughnessFactor = mix(roughnessFactor, .03, pud);');
+    addSWP(sh); sh.uniforms.uWet = SH.wet; sh.uniforms.uPud = { value: puddleTex };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWet; uniform sampler2D uPud;' + SNOW_GLSL)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float pud = smoothstep(.35,.7,texture2D(uPud, vMapUv * .31).r) * uWet;
+        float rawS = texture2D(uSnowMap, vSWP.xz / uSnowExt * .5 + .5).r;
+        float nz = snoise(vSWP.xz * 1.7) * .6 + snoise(vSWP.xz * 6.) * .4;
+        float sn = smoothstep(.42, .62, rawS + (nz - .5) * .45);
+        float slush = (1. - sn) * smoothstep(.04, .4, rawS);
+        diffuseColor.rgb *= mix(1.0, .55, max(uWet, slush * .8)) * mix(1.0, .7, pud);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.85,.82,.78) + vec3(.06,.055,.05), slush * .6);
+        vec3 snowCol = vec3(.86,.9,.97) * (.9 + nz * .12);
+        diffuseColor.rgb = mix(diffuseColor.rgb, snowCol, sn);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, roughnessFactor * .45, max(uWet, slush)); roughnessFactor = mix(roughnessFactor, .03, pud); roughnessFactor = mix(roughnessFactor, .65, sn);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, sn * .85));');
   };
-  m.customProgramCacheKey = () => 'wet';
+  m.customProgramCacheKey = () => 'wetsnow';
+  return m;
+}
+// snow lying on top of anything facing up (roofs, cars, props, trees)
+function snowTop(m, k = 1, lo = .55, hi = .85) {
+  if (!m || m.userData.snowTop) return m; m.userData.snowTop = true;
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
+  m.onBeforeCompile = (sh, r) => {
+    prev && prev(sh, r);
+    if (!sh.vertexShader.includes('vSWP;')) addSWP(sh);
+    if (!sh.fragmentShader.includes('uSnowExt')) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + SNOW_GLSL);
+    const hook = sh.fragmentShader.includes('#include <normal_fragment_maps>') ? '#include <normal_fragment_maps>' : '#include <emissivemap_fragment>';
+    sh.fragmentShader = sh.fragmentShader.replace(hook, `${hook}
+      { vec3 wn = inverseTransformDirection(normal, viewMatrix);
+        float stp = smoothstep(${lo.toFixed(2)}, ${hi.toFixed(2)}, wn.y + (snoise(vSWP.xz * 3.) - .5) * .25) * uSnowTop * ${k.toFixed(2)};
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.88,.92,.98) * (.92 + snoise(vSWP.xz * 9.) * .1), stp);
+        #ifdef STANDARD
+        roughnessFactor = mix(roughnessFactor, .7, stp);
+        #endif
+      }`);
+  };
+  m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + 'snowtop' + k + lo;
   return m;
 }
 function windSway(m, amp = .12, hMin = 0) {
@@ -157,9 +206,9 @@ function updEnv(dt, force) {
   if (!pmrem) return; envT -= dt;
   if (!force && envT > 0 && Math.abs(envNight - TOD.night - TOD.rain) < .08) return;
   envT = 6; envNight = TOD.night + TOD.rain;
-  envGround.material.color.setRGB(.18, .18, .19).multiplyScalar(1 - TOD.night * .8);
+  envGround.material.color.setRGB(.62, .65, .7).multiplyScalar(1 - TOD.night * .85);
   const old = envRT; envRT = pmrem.fromScene(envScene, 0, .1, 200, { size: Q.env }); scene.environment = envRT.texture;
-  scene.environmentIntensity = indoorSky ? .35 : 1 - TOD.night * .55; if (old) old.dispose();
+  scene.environmentIntensity = indoorSky ? .18 : 1 - TOD.night * .55; if (old) old.dispose();
 }
 
 /* ---------- post processing ---------- */

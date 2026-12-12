@@ -49,20 +49,25 @@ const isBtn = e => e.target.closest && e.target.closest('.btn,#menu,#call,.scr')
 addEventListener('pointerdown', e => {
   if (isBtn(e) || !playing) return;
   if (e.pointerType === 'mouse') { if (!document.pointerLockElement && !TEST) canvas.requestPointerLock?.(); else if (document.pointerLockElement) { if (e.button === 2) input.aim = true; else input.fire = true; } return; }
-  if (e.clientX < innerWidth * .45 && joyId === null && !(P.car && SET.carCtrl === 'buttons')) {
-    joyId = e.pointerId; joyO = { x: e.clientX, y: e.clientY };
+  if (e.clientX < innerWidth * .45 && (joyId === null || performance.now() - joyMoved > 400) && !(P.car && SET.carCtrl === "buttons")) {
+    joyId = e.pointerId; joyO = { x: e.clientX, y: e.clientY }; joyMoved = performance.now();
     joyEl.style.display = 'block'; joyEl.style.left = (e.clientX - 60) + 'px'; joyEl.style.top = (e.clientY - 60) + 'px';
-  } else if (lookId === null) { lookId = e.pointerId; lookLast = { x: e.clientX, y: e.clientY }; }
+  } else { lookId = e.pointerId; lookLast = { x: e.clientX, y: e.clientY }; lookSeen = performance.now(); } // v10.3: a new finger always takes over the look (a lost 'up' used to freeze the camera)
 });
+let lookSeen = 0, joyMoved = 0;
+const resetTouch = () => { if (joyId !== null) { joyId = null; input.mx = input.mz = 0; joyEl.style.display = 'none'; joyKnob.style.transform = ''; } lookId = null; };
+addEventListener('touchend', e => { if (!e.touches.length) resetTouch(); }, { passive: true });
+addEventListener('touchcancel', e => { if (!e.touches.length) resetTouch(); }, { passive: true });
+addEventListener('blur', resetTouch); document.addEventListener('visibilitychange', resetTouch);
 addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse' && document.pointerLockElement) { const k = (SET.sens || 1) * (P.aimT > 0 ? .6 : 1); camYaw -= e.movementX * .0036 * k; camPitch = clamp(camPitch + e.movementY * .0026 * k, -.35, 1.1); camDragT = 1.5; return; }
   if (e.pointerId === joyId) {
     let dx = e.clientX - joyO.x, dy = e.clientY - joyO.y; const d = Math.hypot(dx, dy), m = 50;
     if (d > m) { dx = dx / d * m; dy = dy / d * m; }
-    input.mx = dx / m; input.mz = dy / m; joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
+    input.mx = dx / m; input.mz = dy / m; joyKnob.style.transform = `translate(${dx}px,${dy}px)`; joyMoved = performance.now();
   } else if (e.pointerId === lookId) {
     camYaw -= (e.clientX - lookLast.x) * .0075 * SET.sens; camPitch = clamp(camPitch + (e.clientY - lookLast.y) * .005 * SET.sens, -.35, 1.1);
-    lookLast = { x: e.clientX, y: e.clientY }; camDragT = 1.5;
+    lookLast = { x: e.clientX, y: e.clientY }; camDragT = 1.5; lookSeen = performance.now();
   }
 });
 const endPtr = e => {

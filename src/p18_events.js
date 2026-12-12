@@ -94,6 +94,25 @@ function evCopChase() {
   SCENES.push({ k: 'chase', x: n.x, z: n.z, t: 0, chars: [r, c], cars: [], lines: [] });
   return true;
 }
+// v10.3 police mistakes on the street
+function evWrongArrest() {
+  const n = NAV[irand(0, NAV.length - 1)]; const d = Math.hypot(n.x - P.x, n.z - P.z); if (d < 22 || d > 60) return false;
+  const r = spawnChar('ped', n.x, n.z, { look: { shirt: 0x111111, cap: 0x111111, top: 3, face: 2, female: false } });
+  const c = spawnChar('ped', n.x - 8, n.z, { look: { shirt: 0x1a3d7c, pants: 0x14213d, cap: 0x14213d, shoe: 0x111111, top: 14, female: false } });
+  r.state = 'runner'; r.fleeFrom = c; r.keep = true; r.role = 'lookalike'; c.state = 'chaser'; c.chase = r; c.keep = true; c.role = 'copfoot'; c.walkSp = 6.8;
+  bubble(c, 'Стоять! Мелстрой, я тебя узнал!', 2.2); setTimeout(() => { if (!r.removed && !r.dead) bubble(r, 'Я НЕ МЕЛСТРОЙ!!!', 2); }, 1500);
+  SCENES.push({ k: 'chase', wrong: true, x: n.x, z: n.z, t: 0, chars: [r, c], cars: [], lines: [] });
+  return true;
+}
+function evCopCrash() {
+  const s = roadSpot(40, 100); if (!s) return false;
+  const a = makeCar('police'); a.x = s.x + s.sx * 2.5; a.z = s.z + s.sz * 2.5; a.yaw = s.yaw + rand(.5, .9) * pick([-1, 1]); a.y = groundY(a.x, a.z); a.brake = 1; a.keep = true; a.hazard = true; cars.push(a);
+  dent(a, 0, a.T.L / 2, .35); a.dentCd = 0; hitPanels(a, 0, a.T.L / 2, 60); detachBumper(a, 'f', 12); a.hp *= .5;
+  const cop = spawnChar('cop', a.x - s.dx * 3, a.z - s.dz * 3); cop.state = 'actor'; cop.actMode = 'facepalm'; cop.keep = true; cop.role = 'crash'; cop.yaw = Math.atan2(a.x - cop.x, a.z - cop.z);
+  const w = spawnChar('ped', cop.x + s.sx * 2.5, cop.z + s.sz * 2.5, { look: {} }); w.state = 'actor'; w.actMode = 'laugh'; w.keep = true; w.role = 'crash'; w.yaw = Math.atan2(a.x - w.x, a.z - w.z);
+  SCENES.push({ k: 'crash', x: s.x, z: s.z, t: 0, chars: [cop, w], cars: [a], lines: ['Столб сам выскочил!', 'Только начальнику не говорите…', 'Это была учебная авария!', 'Ахаха, полиция!', 'Я на видео снимаю!', 'У меня тормоза… зимние'] , copCalled: true });
+  return true;
+}
 function evBabki() {
   const b = benchNear(P.x + rand(-40, 40), P.z + rand(-40, 40)); if (!b || b.taken || Math.hypot(b.x - P.x, b.z - P.z) < 15) return false;
   const g = spawnChar('ped', b.x + .4, b.z, { look: { female: true, rand: true, face: 3, hair: 0xd8d8d8, hat: pick(['beanie', 'none']), scarf: true, coat: true, top: 1, hairStyle: 'bob' } });
@@ -107,7 +126,7 @@ function evDrunkSanta() {
   s.role = 'drunk'; initRole(s); s.walkSp = .9; bubble(s, 'Хо-хо… ик… хо!', 2.5);
   return true;
 }
-const EVENTS = [['crash', evCrash, 3], ['fight', evFight, 3], ['chase', evCopChase, 2], ['babki', evBabki, 3], ['santa', evDrunkSanta, 1], ['thief', () => S.wanted === 0 && startThief(), 2]];
+const EVENTS = [['crash', evCrash, 3], ['fight', evFight, 3], ['chase', evCopChase, 2], ['wrong', evWrongArrest, 2], ['copcrash', evCopCrash, 2], ['babki', evBabki, 3], ['santa', evDrunkSanta, 1], ['thief', () => S.wanted === 0 && startThief(), 2]];
 let evT = 12;
 function updEvents(dt) {
   evT -= dt;
@@ -135,6 +154,7 @@ function updEvents(dt) {
     if (sc.k === 'chase') {
       const [r, c] = sc.chars;
       if (!sc.done && !r.dead && !c.dead && Math.hypot(r.x - c.x, r.z - c.z) < 1.3) { sc.done = true; r.state = 'actor'; r.actMode = 'cuffed'; r.h.bagOn = false; c.state = 'actor'; c.actMode = 'point'; c.yaw = Math.atan2(r.x - c.x, r.z - c.z); bubble(c, 'Попался!', 2); hype(1, 'fan'); }
+      if (sc.wrong && sc.done && !sc.freed) { sc.doneT = sc.doneT || sc.t; if (sc.t - sc.doneT > 2) { if (!sc.said) { sc.said = true; bubble(r, 'Да я Валера! Я сантехник!', 2.2); } } if (sc.t - sc.doneT > 4.5) { sc.freed = true; c.actMode = 'facepalm'; bubble(c, 'Ой… обознался. Свободен', 2.2); r.actMode = 'shrug'; if (Math.hypot(sc.x - P.x, sc.z - P.z) < 40) chatMsg(pick(['ХАХА МЕНТ ПЕРЕПУТАЛ', 'двойник Мелстроя 😂', 'полиция лучшая']), 'hot'); } }
       if (r.dead || c.dead || sc.t > 45) { sceneCleanup(sc); SCENES.splice(i, 1); continue; }
     }
     if (far || sc.t > 160) { sceneCleanup(sc); SCENES.splice(i, 1); }

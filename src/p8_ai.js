@@ -140,6 +140,12 @@ function updChar(c, dt) {
     if (c.downT <= 0) { h.rd = null; h.anim.mode = 'getup'; h.anim.t = 0; c.getupT = .7; c.y = groundY(c.x, c.z); if (c.foe || c.role === 'worker' || c.role === 'crash') { c.state = 'actor'; } else if (c.kind === 'ped') { if (Math.random() < .4) { c.state = 'fight'; bubble(c, pick(['Ты чё, слепой?!', 'Сейчас получишь!', 'Ну всё!']), 1.8); } else panicChar(c, P.x, P.z); } }
     return;
   }
+  // v10.3 police mistakes: a running cop sometimes slips on the ice
+  if (c.kind === 'cop' && (c.speed || 0) > 5 && Math.random() < dt * .02) {
+    startRagdoll(h, Math.sin(c.yaw) * 4, 1.6, Math.cos(c.yaw) * 4, rand(-2, 2)); c.downT = 1.9; c.speed = 0; sfx('thud', volAt(c.x, c.z) * .6);
+    bubble(c, pick(['Ай! Гололёд!', 'Да чтоб тебя…', 'Я в порядке! Я в порядке…']), 1.6); if (Math.hypot(c.x - P.x, c.z - P.z) < 35 && Math.random() < .6) chatMsg(pick(['мент поскользнулся 😂😂', 'ХАХАХА ГОЛОЛЁД', 'полиция на льду 🧊']), 'hot');
+    return;
+  }
   c.speed = 0; let mode = 'idle', aim = false;
   if (c.getupT > 0) { c.getupT -= dt; mode = 'getup'; }
   else {
@@ -241,6 +247,8 @@ function updFighter(c, dt, dP) {
   const W = WEAPONS[c.weapon] || WEAPONS.pistol;
   const arrest = isCop && S.wanted <= 1;
   if (W.melee || arrest) {
+    // v10.3: a cop who has lost sight of you goes to where you were last seen, he doesn't magically know where you are
+    if (isCop && !c.see && police.seenT > 2) { const gx = police.lastX - c.x, gz = police.lastZ - c.z; if (Math.hypot(gx, gz) > 2.5) moveChar(c, gx, gz, 4.8, dt); else c.yaw += dt * .8; return { mode: 'idle', aim: false }; }
     if (d > 1.3) moveChar(c, dx, dz, isCop ? 6.4 : 6, dt);
     else { c.yaw = Math.atan2(dx, dz); c.fireCd -= dt; if (arrest && !P.car) bustT += dt * 1.3; else if (c.fireCd <= 0 && !P.car) { c.fireCd = W.rate * 2.2; c.h.anim.punch = .28; setTimeout(() => { if (!c.dead && Math.hypot(P.x - c.x, P.z - c.z) < 2.2 && !P.car) { hurtPlayer(W.dmg * .35); sfx(c.weapon === 'bat' ? 'bat' : 'punch', .7); if (c.weapon === 'bat' && Math.random() < .25) knockPlayer(dx / d * 4, 3, dz / d * 4); } }, 150); } }
     if (arrest && c.see && d < 2) bustT += 0;
@@ -312,10 +320,19 @@ function planNext(c) {
   const E = { x: cx + nd[0] * 10.8 + nrx * LANE, z: cz + nd[1] * 10.8 + nrz * LANE };
   const straight = nd[0] === dx && nd[1] === dz;
   const Cc = straight ? { x: (S0.x + E.x) / 2, z: (S0.z + E.z) / 2 } : nd[0] === -dx && nd[1] === -dz ? { x: cx + dx * 4, z: cz + dz * 4 } : { x: cx + rx * LANE + nrx * LANE, z: cz + rz * LANE + nrz * LANE };
-  for (let k = 1; k <= 6; k++) { const t = k / 6, u = 1 - t; ai.path.push({ x: u * u * S0.x + 2 * u * t * Cc.x + t * t * E.x, z: u * u * S0.z + 2 * u * t * Cc.z + t * t * E.z, curve: !straight }); }
+  if (isRound(iIdx, jIdx)) {
+    // v10.3 roundabout: no light, slow down, drive around the island keeping it on the left
+    delete S0.stop; S0.curve = true;
+    let a0 = Math.atan2(S0.z - cz, S0.x - cx), a1 = Math.atan2(E.z - cz, E.x - cx), da = a0 - a1; while (da <= .3) da += Math.PI * 2;
+    const n = Math.max(3, Math.ceil(da / .32));
+    for (let k = 1; k <= n; k++) { const a = a0 - da * k / n; ai.path.push({ x: cx + Math.cos(a) * ROUND_R, z: cz + Math.sin(a) * ROUND_R, curve: true }); }
+    ai.path.push({ x: E.x, z: E.z, curve: true });
+  } else for (let k = 1; k <= 6; k++) { const t = k / 6, u = 1 - t; ai.path.push({ x: u * u * S0.x + 2 * u * t * Cc.x + t * t * E.x, z: u * u * S0.z + 2 * u * t * Cc.z + t * t * E.z, curve: !straight }); }
   ai.dx = nd[0]; ai.dz = nd[1];
 }
 function initLaneAI(c, dx, dz) { c.ai = { mode: 'lane', dx, dz, path: [], pi: 0, cruise: rand(10, 14), stuckT: 0, bumped: 0, angry: 0 }; planNext(c); }
+// back to normal lane driving after chasing someone (pick the road axis we are facing)
+function relane(c) { const ai = c.ai, sx = Math.sin(c.yaw), sz = Math.cos(c.yaw); ai.dx = Math.abs(sx) > Math.abs(sz) ? Math.sign(sx) : 0; ai.dz = ai.dx ? 0 : Math.sign(sz); ai.path = []; ai.pi = 0; ai.mode = 'lane'; planNext(c); }
 function spawnTraffic(type, nearX, nearZ, minD = 60, maxD = 140, driver = 'npc', force = false) {
   for (let tries = 0; tries < (force ? 300 : 24); tries++) {
     const horiz = Math.random() < .5, ri = irand(0, NB), dirS = Math.random() < .5 ? 1 : -1;
@@ -329,7 +346,7 @@ function spawnTraffic(type, nearX, nearZ, minD = 60, maxD = 140, driver = 'npc',
     if (!force) { _v.set(x, 1, z).project(camera); if (d < 90 && _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1) continue; }
     const c = makeCar(type); c.x = x; c.z = z; c.yaw = Math.atan2(dx, dz); c.driver = driver; c.y = groundY(x, z);
     c.vx = dx * 8; c.vz = dz * 8;
-    if (driver === 'npc') initLaneAI(c, dx, dz); else c.ai = { mode: 'chase' };
+    if (driver === 'npc') { initLaneAI(c, dx, dz); c.seedD = rand(0, 10); if (!force && type !== 'bus' && type !== 'police' && Math.random() < (TOD.night > .5 ? .14 : .06)) c.drunk = true; } else c.ai = { mode: 'chase' };
     addDriver(c, driver === 'cop' ? 'cop' : type === 'swat' ? 'swat' : 'ped');
     cars.push(c); return c;
   }
@@ -361,11 +378,14 @@ function aiLane(c, dt) {
   c.steer = clamp(-angDiff(c.yaw, want) * 2.4, -1, 1);
   // off path -> recover
   if (Math.hypot(tp.x - c.x, tp.z - c.z) > 22) { const dx = Math.abs(Math.sin(c.yaw)) > Math.abs(Math.cos(c.yaw)) ? Math.sign(Math.sin(c.yaw)) : 0, dz = dx ? 0 : Math.sign(Math.cos(c.yaw)); ai.dx = dx; ai.dz = dz; ai.path = []; ai.pi = 0; planNext(c); }
+  // v10.3 drunk drivers weave, speed up and slow down, run red lights
+  if (c.drunk) { c.steer = clamp(c.steer + Math.sin(GT.t * 1.7 + c.seedD) * .45 + Math.sin(GT.t * .53 + c.seedD * 2) * .3, -1, 1); if (Math.random() < dt * .15) { sfx('horn', volAt(c.x, c.z) * .4); if (c.dh && Math.random() < .5) bubble(c.dh, pick(['ИК!', 'Я в норме!!!', 'Дорогу королю!', '🍺🍺🍺']), 1.6); } }
   // target speed
-  let target = ai.mode === 'flee' ? 24 : ai.cruise;
+  let target = ai.mode === 'flee' ? 24 : ai.cruise * (c.drunk ? 1 + Math.sin(GT.t * .7 + c.seedD) * .45 : 1);
+  if (ai.pulled > 0) { ai.pulled -= dt; target = 0; }
   for (let k = ai.pi; k < Math.min(ai.path.length, ai.pi + 4); k++) if (ai.path[k].curve) target = Math.min(target, 7.5);
   // traffic light
-  if (ai.mode !== 'flee') for (let k = ai.pi; k < Math.min(ai.path.length, ai.pi + 3); k++) {
+  if (ai.mode !== 'flee' && !(c.drunk && c.seedD % 2 < 1)) for (let k = ai.pi; k < Math.min(ai.path.length, ai.pi + 3); k++) {
     const p = ai.path[k]; if (!p.stop) continue; const dd = Math.hypot(p.x - c.x, p.z - c.z);
     const st = lightState(p.stop.axis, p.stop.par);
     if (st === 'r' || (st === 'y' && dd > 9)) target = Math.min(target, dd < 1.5 ? 0 : Math.sqrt(2 * 5 * Math.max(0, dd - 1.5)));
@@ -388,8 +408,8 @@ function aiLane(c, dt) {
   const err = target - sp;
   c.thr = err > .5 ? clamp(err / 4, .25, 1) : err < -1 ? -1 : 0; c.brake = target < .3 && sp < 2 ? 1 : 0; c.hand = false;
 }
-function aiPursue(c, dt, aggressive = 1) {
-  const tc = P.car, tx = tc ? tc.x + tc.vx * .6 : P.x, tz = tc ? tc.z + tc.vz * .6 : P.z;
+function aiPursue(c, dt, aggressive = 1, T = null) {
+  const tc = T || P.car, tx = T && T.isPt ? T.x : tc ? tc.x + tc.vx * .6 : P.x, tz = T && T.isPt ? T.z : tc ? tc.z + tc.vz * .6 : P.z;
   const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
   let want = Math.atan2(dx, dz);
   // avoid buildings: probe
@@ -417,8 +437,8 @@ function updPolice(dt) {
   const footCops = chars.filter(c => (c.kind === 'cop' || c.kind === 'swat') && !c.dead);
   copSpawnT -= dt;
   if (w > 0 && copSpawnT <= 0) {
-    copSpawnT = 3.5;
-    const wantCars = [0, 1, 2, 3, 4, 5][w], wantFoot = [0, 2, 3, 4, 6, 8][w];
+    copSpawnT = 5; // v10.3: police is less sticky
+    const wantCars = [0, 1, 1, 2, 3, 4][w], wantFoot = [0, 1, 2, 3, 5, 7][w];
     if (copCars.length < wantCars) spawnTraffic(w >= 5 && !copCars.some(c => c.type === 'swat') ? 'swat' : 'police', police.lastX, police.lastZ, 60, 120, 'cop');
     if (footCops.length < wantFoot) {
       for (let t = 0; t < 10; t++) { const a = rand(0, 6.28), r = rand(40, 60), x = police.lastX + Math.sin(a) * r, z = police.lastZ + Math.cos(a) * r; if (!pointBlocked(x, z) && Math.abs(x) < HALF && Math.abs(z) < HALF) { _v.set(x, 1, z).project(camera); if (_v.z < 1 && Math.abs(_v.x) < 1 && Math.abs(_v.y) < 1) continue; spawnChar(w >= 4 && Math.random() < .5 ? 'swat' : 'cop', x, z); break; } }
@@ -430,17 +450,17 @@ function updPolice(dt) {
   if (w >= 4 && !heli) spawnHeli(); if (heli) updHeli(dt);
   // seen / evade
   if (w > 0) {
-    const seen = copSees(P.x, P.z, 45);
+    const seen = copSees(P.x, P.z, 38);
     if (seen) { police.seenT = 0; police.lastX = P.x; police.lastZ = P.z; police.evadeT = 0; }
     else { police.seenT += dt; police.evadeT += dt; }
     const R = searchR(); const outside = Math.hypot(P.x - police.lastX, P.z - police.lastZ) > R;
-    if (police.evadeT > (outside ? 6 : 18 + w * 4)) { S.wanted = 0; police.evadeT = 0; updHud(); toast('😎 Оторвался от мусоров', 'good'); chatMsg('ОТОРВАЛСЯ!!! 🔥', 'hot'); hype(8, 'evade'); }
+    if (police.evadeT > (outside ? 4 : 11 + w * 3)) { S.wanted = 0; police.evadeT = 0; updHud(); toast('😎 Оторвался от мусоров', 'good'); chatMsg('ОТОРВАЛСЯ!!! 🔥', 'hot'); hype(8, 'evade'); }
   }
   if (loops.siren) { let near = 999; for (const c of copCars) near = Math.min(near, Math.hypot(c.x - P.x, c.z - P.z)); setLoop('siren', w > 0 && near < 90 ? .06 * (1 - near / 90) : 0, (GT.t % 1) < .5 ? 720 : 960); }
   if (bustT > 1.6 && w <= 1 && !P.car && P.downT <= 0) { bustT = 0; die('busted'); }
   bustT = Math.max(0, bustT - dt * .4);
 }
-const searchR = () => 50 + S.wanted * 15;
+const searchR = () => 45 + S.wanted * 12;
 function makeRoadblock() {
   const c = P.car; const s = speedOf(c); const vx = c.vx / s, vz = c.vz / s;
   const ax = P.x + vx * 75, az = P.z + vz * 75; const horiz = Math.abs(vx) > Math.abs(vz);

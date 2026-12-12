@@ -142,3 +142,19 @@ function initSkyline() {
   nightListeners.push(n => { sil.color.copy(scene.fog.color).multiplyScalar(.92); win.opacity = Math.min(1, n * 1.2) * .9; ms.visible = mw.visible = !P.inside; });
   sky.renderOrder = -10; camera.far = 1300; camera.updateProjectionMatrix();
 }
+
+/* ---------- v10.3: roundabouts with a monument to the Gelik ---------- */
+function initRoundabouts() {
+  const gold = Q.pbr ? new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: .9, roughness: .28 }) : new THREE.MeshLambertMaterial({ color: 0xd4af37 });
+  const geo = carGeos('gelik').body, snowMat = new THREE.MeshLambertMaterial({ color: 0xf4f8ff });
+  for (const [i, j] of ROUNDS) {
+    const cx = roadPos(i), cz = roadPos(j), g = new THREE.Group(); g.position.set(cx, 0, cz);
+    const curb = new THREE.Mesh(new THREE.CylinderGeometry(ROUND_ISLAND, ROUND_ISLAND + .1, .3, 32), concreteMat); curb.position.y = .15; curb.receiveShadow = true; g.add(curb);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(ROUND_ISLAND - .2, ROUND_ISLAND - .2, .1, 32), snowMat); top.position.y = .32; g.add(top);
+    const ped = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.5, 3.4), concreteMat); ped.position.y = 1.05; ped.castShadow = true; g.add(ped);
+    const car = new THREE.Mesh(geo, gold); car.position.y = 1.8; car.rotation.y = Math.PI / 4 + i; car.scale.setScalar(.78); car.castShadow = true; g.add(car);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(ROUND_ISLAND + .5, ROUND_ISLAND + .7, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xf0f0f0, transparent: true, opacity: .55, depthWrite: false })); ring.position.y = .022; g.add(ring);
+    city.add(g);
+    addBox(cx - 2.3, cx + 2.3, cz - 2.3, cz + 2.3, 3.2);
+  }
+}

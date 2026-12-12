@@ -152,20 +152,55 @@ function updMinibus(dt) {
 }
 
 /* ---------- more stuff in the city: kiosks, billboards, phone booths ---------- */
-const ADS = [['МЕЛСТРОЙ ЭНЕРДЖИ ⚡', '#111', '#ffd54a'], ['ПЕЛЬМЕНИ «ЛЕПИ САМ»', '#c62828', '#fff'], ['РЕМОНТ ОБУВИ 24/7', '#2e7d32', '#fff'], ['ГОША — АВТОСЕРВИС 🔧', '#1b5e20', '#ffeb3b'], ['С НОВЫМ ГОДОМ, КРИВОЗАВОДСК! 🎄', '#0d47a1', '#fff'], ['ШАУРМА «У АШОТА» 🌯', '#6d4c41', '#ffe0b2'], ['ГОЛОСУЙ ЗА ВАЛЕРУ', '#4a148c', '#fff'], ['СТРИМ КАЖДЫЙ ДЕНЬ 🔴', '#b71c1c', '#fff']];
+const ADS = [['МЕЛСТРОЙ ЭНЕРДЖИ ⚡', '#111', '#ffd54a'], ['ПЕЛЬМЕНИ «ЛЕПИ САМ»', '#c62828', '#fff'], ['РЕМОНТ ОБУВИ 24/7', '#2e7d32', '#fff'], ['ГОША — АВТОСЕРВИС 🔧', '#1b5e20', '#ffeb3b'], ['С НОВЫМ ГОДОМ, КРИВОЗАВОДСК! 🎄', '#0d47a1', '#fff'], ['ШАУРМА «У АШОТА» 🌯', '#6d4c41', '#ffe0b2'], ['ГОЛОСУЙ ЗА ВАЛЕРУ', '#4a148c', '#fff'], ['СТРИМ КАЖДЫЙ ДЕНЬ 🔴', '#b71c1c', '#fff'], ['ДОНАТЬ — НЕ ЖАДНИЧАЙ 💸', '#00c853', '#fff'], ['ТАКСИ «ГЕЛИК» 555-55-55', '#ffeb3b', '#111'], ['МОЛОКО «ДОЯРКА МАША» 🥛', '#e3f2fd', '#1565c0'],
+  ['ШИНОМОНТАЖ «КРУГЛЫЙ» 🛞', '#263238', '#ff9100'], ['КРЕДИТ ЗА 5 МИНУТ?! НЕ БЕРИ', '#d50000', '#fff'], ['ЁЛКИ ОПТОМ И В РОЗНИЦУ 🎄', '#1b5e20', '#fff'], ['КВАРТИРЫ В ЖК «ПАНЕЛЬКА ЛЮКС»', '#37474f', '#ffd54a'],
+  ['ЗИМНЯЯ РЕЗИНА — ЛЕТО НЕ ЖДИ', '#01579b', '#fff'], ['СУШИ «САМУРАЙ» — ДОСТАВКА 🍣', '#111', '#ff5252'], ['РАДИО «КРИВОЗАВОДСК FM» 📻', '#6a1b9a', '#fff'], ['ЗАВОД ИМ. ГОШИ: ТРЕБУЮТСЯ', '#bf360c', '#fff'],
+  ['КАТОК В ПАРКЕ ⛸ ВХОД 50 ₽', '#0288d1', '#fff'], ['СТОМАТОЛОГИЯ «ЗУБ ДАЮ» 🦷', '#fff', '#00838f'], ['ПРОДАМ ГАРАЖ. ДОРОГО', '#5d4037', '#fff'], ['МЕЛСТРОЙ МОТОРС: ГЕЛИКИ В КРЕДИТ', '#0d47a1', '#fff']];
 const KIOSKS = [['🌸 ЦВЕТЫ', '#ad1457'], ['📰 ПЕЧАТЬ', '#1565c0'], ['🌭 ХОТ-ДОГИ', '#e65100'], ['☕ КОФЕ С СОБОЙ', '#4e342e'], ['🎆 ПИРОТЕХНИКА', '#b71c1c'], ['🍊 ФРУКТЫ', '#2e7d32']];
+const BILLBOARDS = [];
 function initCityStuff() {
-  // billboards on poles at the corners
-  for (let k = 0, n = 0; k < 200 && n < 12; k++) {
+  // v10.3: billboards in one atlas + one merged mesh — corner poles and big two-leg boards along the roads
+  const AC = 4, AR = Math.ceil(ADS.length / AC), S2 = isMobile ? .5 : 1, cw = 512 * S2, ch = 200 * S2;
+  const atl = canvasTex(cw * AC, ch * AR, g => ADS.forEach(([t, bg, fg], i) => {
+    const x = (i % AC) * cw, y = Math.floor(i / AC) * ch;
+    g.fillStyle = bg; g.fillRect(x, y, cw, ch);
+    g.fillStyle = fg; g.globalAlpha = .14; g.beginPath(); g.arc(x + cw * .86, y + ch * .2, ch * .7, 0, 7); g.fill(); g.globalAlpha = 1;
+    g.fillRect(x, y + ch - 14 * S2, cw, 6 * S2);
+    let fs = 64 * S2; const words = t.split(' '), mid = Math.ceil(words.length / 2), lines = t.length > 18 ? [words.slice(0, mid).join(' '), words.slice(mid).join(' ')] : [t];
+    g.font = `900 ${fs}px Russo, Rubik, sans-serif`; while (lines.some(l => g.measureText(l).width > cw - 36 * S2) && fs > 12) { fs -= 3; g.font = `900 ${fs}px Russo, Rubik, sans-serif`; }
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg;
+    lines.forEach((l, k) => g.fillText(l, x + cw / 2, y + ch / 2 + (k - (lines.length - 1) / 2) * fs * 1.08));
+  }), false);
+  atl.anisotropy = isMobile ? 4 : 8;
+  const face = new GeoBatch(), frameB = new GeoBatch();
+  const board = (x, z, rot, w, h, y, legs) => {
+    BILLBOARDS.push({ x, z, rot, y });
+    const i = irand(0, ADS.length - 1), u0 = (i % AC) / AC + .002, u1 = (i % AC + 1) / AC - .002, v1 = 1 - Math.floor(i / AC) / AR - .002, v0 = 1 - (Math.floor(i / AC) + 1) / AR + .002;
+    const fx = Math.sin(rot), fz = Math.cos(rot), rx = fz, rz = -fx, hw = w / 2, hh = h / 2;
+    for (const s of [1, -1]) { // two faces, each readable from its side
+      const nx = fx * s, nz = fz * s, qx = nz, qz = -nx, cx = x + nx * .14, cz = z + nz * .14;
+      face.quad([cx - qx * hw, y - hh, cz - qz * hw], [cx + qx * hw, y - hh, cz + qz * hw], [cx + qx * hw, y + hh, cz + qz * hw], [cx - qx * hw, y + hh, cz - qz * hw], [nx, 0, nz], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+    }
+    const bx0 = Math.min(x - rx * (hw + .15) - fx * .12, x + rx * (hw + .15) + fx * .12), bx1 = Math.max(x - rx * (hw + .15) - fx * .12, x + rx * (hw + .15) + fx * .12);
+    const bz0 = Math.min(z - rz * (hw + .15) - fz * .12, z + rz * (hw + .15) + fz * .12), bz1 = Math.max(z - rz * (hw + .15) - fz * .12, z + rz * (hw + .15) + fz * .12);
+    frameB.box(bx0, bx1, y - hh - .15, y + hh + .15, bz0, bz1);
+    for (const o of legs) { const lx = x + rx * o, lz = z + rz * o; frameB.box(lx - .17, lx + .17, 0, y - hh, lz - .17, lz + .17); addBox(lx - .25, lx + .25, lz - .25, lz + .25, y, 'pole'); }
+  };
+  for (let k = 0, n = 0; k < 400 && n < 30; k++) {
     const i = irand(0, NB), j = irand(0, NB), sx = pick([-1, 1]), sz = pick([-1, 1]);
-    const x = roadPos(i) + sx * (ROAD / 2 + 3.5), z = roadPos(j) + sz * (ROAD / 2 + 3.5); if (pointBlocked(x, z) || Math.hypot(x - P.x, z - P.z) < 8) continue;
-    const [t, bg, fg] = pick(ADS), g = new THREE.Group(); g.position.set(x, groundY(x, z), z); g.rotation.y = Math.atan2(-sx, -sz) + pick([0, Math.PI / 2]);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.18, .22, 6, 8), lam(0x546e7a)); pole.position.y = 3; pole.castShadow = true; g.add(pole);
-    const board = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.6, .25), lam(0x263238)); board.position.y = 7.2; board.castShadow = true; g.add(board);
-    const key = 'ad' + t; const mat = _signCache[key] || (_signCache[key] = new THREE.MeshBasicMaterial({ map: signTex(t, bg, fg, 512, 200) }));
-    for (const s of [-1, 1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 2.35), mat); f.position.set(0, 7.2, s * .14); if (s < 0) f.rotation.y = Math.PI; g.add(f); }
-    city.add(g); addBox(x - .3, x + .3, z - .3, z + .3, 6, 'pole'); n++;
+    const x = roadPos(i) + sx * (ROAD / 2 + 3.5), z = roadPos(j) + sz * (ROAD / 2 + 3.5); if (pointBlocked(x, z) || Math.hypot(x - P.x, z - P.z) < 8 || Math.abs(x) > HALF || Math.abs(z) > HALF) continue;
+    board(x, z, Math.random() < .5 ? Math.atan2(-sx, 0) : Math.atan2(0, -sz), 6.1, 2.35, 7.2, [0]); n++; // axis-aligned, facing the crossing
   }
+  // big boards along the outer roads, facing into the city
+  for (let k = 0, n = 0; k < 200 && n < 10; k++) {
+    const side = irand(0, 3), t = blockMin(irand(0, NB - 1)) + rand(12, BLK - 12), off = HALF + ROAD / 2 + 5;
+    const x = side === 0 ? -off : side === 1 ? off : t, z = side === 2 ? -off : side === 3 ? off : t;
+    if (pointBlocked(x, z)) continue;
+    board(x, z, side === 0 ? Math.PI / 2 : side === 1 ? -Math.PI / 2 : side === 2 ? 0 : Math.PI, 12, 4.4, 8.5, [-3.6, 3.6]); n++;
+  }
+  const fm = face.mesh(new THREE.MeshLambertMaterial({ map: atl, emissiveMap: atl, emissive: 0xffffff, emissiveIntensity: .05 }), false); city.add(fm);
+  nightListeners.push(v => setEmis(fm.material, .05 + v * .7));
+  city.add(frameB.mesh(lam(0x37474f)));
   // kiosks on wide sidewalks
   for (let k = 0, n = 0; k < 200 && n < 10; k++) {
     const horiz = Math.random() < .5, ri = irand(0, NB), side = pick([-1, 1]), along = blockMin(irand(0, NB - 1)) + rand(10, BLK - 10);

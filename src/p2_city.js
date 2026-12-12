@@ -13,6 +13,7 @@ const PALETTES = [
   { wall: '#7e8f6a', glass: '#93c6e6', frame: '#e8ecd8', style: 'panel' },
 ];
 const facadeMats = PALETTES.map((P, i) => groundAO(pbr('facade' + i, { orm: true, emis: 'facade' + i + '_e.jpg', ns: 1.3, aoI: 1 })));
+if (Q.pbr) { facadeMats[6].metalness = .5; facadeMats[6].envMapIntensity = .55; } // glass towers no longer mirror the sky so hard they look invisible
 const shopTex = groundAO(pbr('shop', { orm: true, ao: false, emis: 'shop_e.jpg', ns: 1.2 }), .3, 1.5);
 const roofMat = snowTop(pbr('roof', { rough: .95 }), 1, .3, .5);
 const concreteMat = snowTop(pbr('concrete', { rough: .9 }));
@@ -63,6 +64,9 @@ const special = {
 const gangZone = (x, z) => x < roadPos(2) && z > roadPos(5);
 const POI = {};
 const doors = [], signs = [];
+// v10.3: roundabouts (even grid points, the street race never uses them)
+const ROUNDS = [[2, 6], [6, 2], [4, 8]], ROUND_R = 5.4, ROUND_ISLAND = 3.2;
+const isRound = (i, j) => ROUNDS.some(r => r[0] === i && r[1] === j);
 const propSpots = { bench: [], bin: [], hydrant: [], lamp: [], cone: [], box: [], barrel: [] };
 const treeSpots = [], parkSpots = [], pickupSpots = [];
 
@@ -86,8 +90,8 @@ const treeSpots = [], parkSpots = [], pickupSpots = [];
       zb.quad([cx - 10.4, .025, cz + 7], [cx - 7.6, .025, cz + 7], [cx - 7.6, .025, cz - 7], [cx - 10.4, .025, cz - 7], [0, 1, 0], [[0, 0], [0, 1], [7, 1], [7, 0]]);
       zb.quad([cx + 7.6, .025, cz + 7], [cx + 10.4, .025, cz + 7], [cx + 10.4, .025, cz - 7], [cx + 7.6, .025, cz - 7], [0, 1, 0], [[0, 0], [0, 1], [7, 1], [7, 0]]);
       // stop lines (right lanes)
-      sb.flat(cx - 11.2, cx - 10.8, .026, cz, cz + 7, 0, 1, 0, 1); sb.flat(cx + 10.8, cx + 11.2, .026, cz - 7, cz, 0, 1, 0, 1);
-      sb.flat(cx - 7, cx, .026, cz - 11.2, cz - 10.8, 0, 1, 0, 1); sb.flat(cx, cx + 7, .026, cz + 10.8, cz + 11.2, 0, 1, 0, 1);
+      if (!isRound(i, j)) sb.flat(cx - 11.2, cx - 10.8, .026, cz, cz + 7, 0, 1, 0, 1);
+      if (!isRound(i, j)) { sb.flat(cx + 10.8, cx + 11.2, .026, cz - 7, cz, 0, 1, 0, 1); sb.flat(cx - 7, cx, .026, cz - 11.2, cz - 10.8, 0, 1, 0, 1); sb.flat(cx, cx + 7, .026, cz + 10.8, cz + 11.2, 0, 1, 0, 1); }
     }
   }
   const lm = new THREE.MeshLambertMaterial({ map: lineTex, transparent: true, depthWrite: false });
@@ -252,7 +256,7 @@ for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++) {
     else h = Math.round(clamp(rand(3, 17) - nearCenter * 1.6 + (lots.length == 1 ? 3 : 0), 2, 16)) * 3.5;
     if (gangZone(X0, Z0)) h = Math.min(h, 17.5);
     const pal = sp === 'police' ? 4 : sp === 'hospital' ? 7 : gangZone(X0, Z0) ? pick([2, 4, 8]) : h > 35 ? pick([6, 2, 4, 7]) : irand(0, PALETTES.length - 1);
-    const shopFloor = !sp && h >= 7 && Math.random() < (nearCenter < 3.5 ? .92 : .65);
+    const shopFloor = !sp && h >= 7 && Math.random() < (nearCenter < 2.5 ? .6 : nearCenter < 3.8 ? .38 : .2); // v10.3: most buildings are plain apartment blocks again
     LOTS.push({ x0, x1, z0, z1, h, sides, bx, bz, sp });
     const kinds = shopFloor ? [pickShop(), pickShop(), pickShop()] : null;
     building(x0, x1, z0, z1, h, pal, shopFloor, kinds ? kinds[0].v : 0);
@@ -346,7 +350,7 @@ function lightState(axis, par) {
 {
   const poleB = new GeoBatch(); const lampB = {}; for (const k in tlMats) lampB[k] = new GeoBatch();
   for (let i = 0; i <= NB; i++) for (let j = 0; j <= NB; j++) {
-    const cx = roadPos(i), cz = roadPos(j), par = (i + j) % 2;
+    const cx = roadPos(i), cz = roadPos(j), par = (i + j) % 2; if (isRound(i, j)) continue; // no lights on a roundabout
     // [px,pz, facing nx,nz, axis]
     const heads = [[cx - 8, cz + 8, -1, 0, 'x'], [cx + 8, cz - 8, 1, 0, 'x'], [cx - 8, cz - 8, 0, -1, 'z'], [cx + 8, cz + 8, 0, 1, 'z']];
     for (const [px, pz, nx, nz, ax] of heads) {

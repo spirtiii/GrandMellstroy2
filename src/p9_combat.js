@@ -195,8 +195,23 @@ function updCars(dt) {
     if (c.dead) { c.deadT += dt; if (Math.random() < dt * 8 && c.deadT < 25) smoke(c.x, c.y + 1.6, c.z, 0x222222, 3.5, 2.5); if (c.deadT < 6 && Math.random() < dt * 20) fire(c.x + rand(-1, 1), c.y + 1, c.z + rand(-1.5, 1.5), 2); c.thr = 0; c.brake = 1; carPhysics(c, dt); placeCar(c, dt); if (c.deadT > 50 && Math.hypot(c.x - P.x, c.z - P.z) > 70) removeCar(c); continue; }
     if (c.burnT) { c.burnT -= dt; if (Math.random() < dt * 25) fire(c.x + rand(-.6, .6), c.y + c.T.belt + .3, c.z + Math.cos(c.yaw) * 1.2, 1.6); if (Math.random() < dt * 8) smoke(c.x, c.y + 2, c.z, 0x2a2a2a, 3, 2); if (c.burnT <= 0) { explodeCar(c); continue; } }
     else if (c.hp < c.T.hp * .4 && Math.random() < dt * 5) { const [sx, sz] = toWorld(c, 0, c.T.L / 2 - .5); smoke(sx, c.y + c.T.belt, sz, 0x9e9e9e, 2, 1.2); }
-    if (c.driver === 'npc' && c.ai) { if (c.ai.mode === 'angry') { c.ai.t -= dt; aiPursue(c, dt, .85); if (c.ai.t <= 0 || P.inside) c.ai.mode = 'flee', c.ai.t = 5; } else if (c.ai.mode === 'chase') aiPursue(c, dt); else aiLane(c, dt); }
-    else if (c.driver === 'cop') { const d = aiPursue(c, dt); if (!P.car && d < 13 && speedOf(c) < 3) { exitDriver(c); } if (P.car && speedOf(P.car) < 1.5 && d < 10) { c.slowT = (c.slowT || 0) + dt; if (c.slowT > 2.5) exitDriver(c); } if (S.wanted === 0) { c.driver = 'npc'; initLaneAI(c, Math.abs(Math.sin(c.yaw)) > .7 ? Math.sign(Math.sin(c.yaw)) : 0, Math.abs(Math.sin(c.yaw)) > .7 ? 0 : Math.sign(Math.cos(c.yaw))); } }
+    if (c.driver === 'npc' && c.ai && c.patrol && c.ai.mode === 'lane' && !c.dead) { // v10.3: patrols notice drunk drivers and pull them over
+      c.ai.scanT = (c.ai.scanT || 0) - dt;
+      if (c.ai.scanT <= 0) { c.ai.scanT = 2; const dc = cars.find(o => o.drunk && !o.dead && !o.removed && o.driver === 'npc' && o.ai && Math.hypot(o.x - c.x, o.z - c.z) < 45 && los(c.x, c.z, o.x, o.z)); if (dc) { c.ai.mode = 'pullover'; c.ai.tgt = dc; c.ai.t = 0; if (c.dh) bubble(c.dh, 'Водитель, прижмитесь к обочине!', 2.2); if (Math.hypot(c.x - P.x, c.z - P.z) < 60) toast('🚓 Патруль погнался за пьяным водителем', '', 1800); } }
+    }
+    if (c.driver === 'npc' && c.ai && c.ai.mode === 'pullover') {
+      const t = c.ai.tgt; c.ai.t += dt;
+      if (!t || t.removed || t.dead || t.driver !== 'npc' || c.ai.t > 40) relane(c);
+      else { const d = aiPursue(c, dt, .75, t); if (d < 10) { c.thr = 0; c.brake = 1; t.ai.pulled = 12; if (!c.ai.caught) { c.ai.caught = GT.t; if (t.dh) bubble(t.dh, pick(['Начальник, я трезвый!', 'Это не моя машина!', 'Я только кефир пил!']), 2.4); setTimeout(() => { if (c.dh && !c.removed) bubble(c.dh, pick(['Дыхните!', 'Права и техпаспорт!', 'Выходим из машины!']), 2); }, 1800); } if (GT.t - c.ai.caught > 11) { t.drunk = false; c.ai.caught = 0; relane(c); } } }
+    }
+    else if (c.driver === 'npc' && c.ai) { if (c.ai.mode === 'angry') { c.ai.t -= dt; aiPursue(c, dt, .85); if (c.ai.t <= 0 || P.inside) c.ai.mode = 'flee', c.ai.t = 5; } else if (c.ai.mode === 'chase') aiPursue(c, dt); else aiLane(c, dt); }
+    else if (c.driver === 'cop') {
+      // v10.3: cops chase the player only while someone sees him, otherwise they search around the last known place
+      const lost = police.seenT > 2.5, srch = lost ? { isPt: true, x: police.lastX + Math.sin(GT.t * .25 + i) * searchR() * .5, z: police.lastZ + Math.cos(GT.t * .25 + i) * searchR() * .5 } : null;
+      const d = aiPursue(c, dt, lost ? .7 : S.wanted <= 2 ? .85 : 1, srch);
+      // ...and sometimes they mess up: skid, wrong turn, a sudden handbrake
+      if (!c.oopsT && speedOf(c) > 12 && d > 15 && Math.random() < dt * .03) { c.oopsT = rand(.7, 1.2); c.oopsS = pick([-1, 1]); if (Math.hypot(c.x - P.x, c.z - P.z) < 70) { const r = pick(['📻 «Экипаж 0' + irand(1, 9) + ', нас занесло!»', '📻 «Он ушёл влево! Или вправо…»', '📻 «Кто брал ключи от мигалки?»']); toast(r, '', 1600); if (Math.random() < .4) chatMsg(pick(['менты в сугробе 😂', 'ПОЛИЦИЯ ЗАБЛУДИЛАСЬ', 'занос как у Мелстроя']), 'hot'); } }
+      if (c.oopsT > 0) { c.oopsT -= dt; c.steer = c.oopsS; c.hand = true; c.thr = .6; if (c.oopsT <= 0) c.oopsT = 0; } if (!P.car && d < 13 && speedOf(c) < 3) { exitDriver(c); } if (P.car && speedOf(P.car) < 1.5 && d < 10) { c.slowT = (c.slowT || 0) + dt; if (c.slowT > 2.5) exitDriver(c); } if (S.wanted === 0) { c.driver = 'npc'; initLaneAI(c, Math.abs(Math.sin(c.yaw)) > .7 ? Math.sign(Math.sin(c.yaw)) : 0, Math.abs(Math.sin(c.yaw)) > .7 ? 0 : Math.sign(Math.cos(c.yaw))); } }
     else if (c.driver === 'racer') aiRace(c, dt);
     else if (c.driver !== 'player' && c.driver !== 'script') { c.thr = 0; c.brake = 1; c.steer = 0; c.hand = false; }
     if (CS.on && c.driver === 'npc' && Math.abs(c.x - P.x) + Math.abs(c.z - P.z) < 55) { c.thr = 0; c.brake = 1; }

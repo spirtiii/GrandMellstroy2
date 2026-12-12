@@ -1,26 +1,31 @@
 
 /* =================== v9: tyre tracks in the snow (ribbon decals with tread) =================== */
+// v10.3: a rut pressed into snow — packed bluish snow, tread lugs, white raised edges (not a grey stripe)
 const treadTex = canvasTex(64, 128, g => {
-  g.fillStyle = '#8694a3'; g.fillRect(0, 0, 64, 128);
-  g.fillStyle = '#5d6b78';
-  for (let y = 0; y < 128; y += 16) { g.beginPath(); g.moveTo(4, y); g.lineTo(30, y + 8); g.lineTo(30, y + 13); g.lineTo(4, y + 5); g.fill(); g.beginPath(); g.moveTo(60, y); g.lineTo(34, y + 8); g.lineTo(34, y + 13); g.lineTo(60, y + 5); g.fill(); }
-  const gr = g.createLinearGradient(0, 0, 64, 0); gr.addColorStop(0, 'rgba(255,255,255,.45)'); gr.addColorStop(.12, 'rgba(255,255,255,0)'); gr.addColorStop(.88, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,.45)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 128);
+  g.clearRect(0, 0, 64, 128);
+  const base = g.createLinearGradient(0, 0, 64, 0);
+  base.addColorStop(0, 'rgba(255,255,255,0)'); base.addColorStop(.07, 'rgba(250,252,255,.95)'); base.addColorStop(.16, 'rgba(160,178,198,.9)');
+  base.addColorStop(.3, 'rgba(196,210,226,.85)'); base.addColorStop(.7, 'rgba(196,210,226,.85)'); base.addColorStop(.84, 'rgba(160,178,198,.9)'); base.addColorStop(.93, 'rgba(250,252,255,.95)'); base.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = base; g.fillRect(0, 0, 64, 128);
+  g.fillStyle = 'rgba(120,140,165,.75)';
+  for (let y = 0; y < 128; y += 16) { g.beginPath(); g.moveTo(10, y); g.lineTo(30, y + 8); g.lineTo(30, y + 13); g.lineTo(10, y + 5); g.fill(); g.beginPath(); g.moveTo(54, y); g.lineTo(34, y + 8); g.lineTo(34, y + 13); g.lineTo(54, y + 5); g.fill(); }
+  g.fillStyle = 'rgba(255,255,255,.35)'; for (let y = 4; y < 128; y += 16) { g.fillRect(12, y + 7, 16, 2); g.fillRect(36, y + 7, 16, 2); }
 }, false);
 treadTex.wrapT = THREE.RepeatWrapping;
 function makeTrackBuf(N, life) {
   const pos = new Float32Array(N * 12), uv = new Float32Array(N * 8), born = new Float32Array(N * 4).fill(-1e4), shade = new Float32Array(N * 4), idx = new Uint32Array(N * 6);
   for (let i = 0; i < N; i++) { const v = i * 4, k = i * 6; idx[k] = v; idx[k + 1] = v + 2; idx[k + 2] = v + 1; idx[k + 3] = v + 1; idx[k + 4] = v + 2; idx[k + 5] = v + 3; }
-  const g = new THREE.BufferGeometry();
+  const g = new THREE.BufferGeometry(); const nrm = new Float32Array(N * 12); for (let k = 1; k < nrm.length; k += 3) nrm[k] = 1; g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute('aBorn', new THREE.BufferAttribute(born, 1).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aShade', new THREE.BufferAttribute(shade, 1).setUsage(THREE.DynamicDrawUsage)); g.setIndex(new THREE.BufferAttribute(idx, 1));
   const uT = { value: 0 };
-  const m = new THREE.MeshBasicMaterial({ map: treadTex, color: 0xffffff, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  const m = new THREE.MeshLambertMaterial({ map: treadTex, color: 0xffffff, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); // lit: dark at night like the snow around it
   m.onBeforeCompile = sh => {
     sh.uniforms.uT = uT;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBorn; attribute float aShade; uniform float uT; varying float vFade; varying float vShade;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFade = clamp(1. - (uT - aBorn) / ${life.toFixed(1)}, 0., 1.); vShade = aShade;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade; varying float vShade;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(.08, .08, .09), vShade); diffuseColor.a *= vFade * (.62 + vShade * .3);');
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.55, .56, .6), vShade); diffuseColor.a *= vFade * (.8 + vShade * .2);');
   };
   m.customProgramCacheKey = () => 'tracks';
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.receiveShadow = false; scene.add(mesh);

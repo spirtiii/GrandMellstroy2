@@ -40,7 +40,7 @@ nightListeners.push(n => { const e = n * (Q.post ? .75 : 1.15); for (const m of 
 const NB = 8, BLK = 60, ROAD = 14, PITCH = BLK + ROAD, HALF = NB * PITCH / 2;
 const roadPos = i => -HALF + i * PITCH;
 const blockMin = i => roadPos(i) + ROAD / 2;
-const LIMIT = HALF + 28;
+const LIMIT = 1150; // v11: the map goes far beyond the city now
 const city = new THREE.Group(); scene.add(city);
 const ramps = []; // {x0,x1,z0,z1,axis,dir,h}
 function rampY(x, z) {
@@ -51,7 +51,7 @@ function rampY(x, z) {
   return 0;
 }
 const groundY = (x, z) => {
-  if (Math.abs(x) > HALF + 7 || Math.abs(z) > HALF + 7) return Math.max(0.22, ramps.length ? rampY(x, z) : 0);
+  if (Math.abs(x) > HALF + 7 || Math.abs(z) > HALF + 7) { const r = ramps.length ? rampY(x, z) : 0, w = worldY(x, z); return r > 0 ? Math.max(r, w) : w; }
   const fx = ((x + HALF) % PITCH + PITCH) % PITCH, fz = ((z + HALF) % PITCH + PITCH) % PITCH;
   const side = (fx > ROAD / 2 && fx < PITCH - ROAD / 2 && fz > ROAD / 2 && fz < PITCH - ROAD / 2) ? 0.22 : 0;
   return side ? Math.max(side, ramps.length ? rampY(x, z) : 0) : 0;
@@ -74,7 +74,7 @@ const treeSpots = [], parkSpots = [], pickupSpots = [];
 {
   const g = new THREE.Mesh(new THREE.PlaneGeometry(2 * HALF + 14, 2 * HALF + 14), asphaltMat);
   g.rotation.x = -Math.PI / 2; g.receiveShadow = true; city.add(g);
-  const gr = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), grassMat(140));
+  const gr = new THREE.Mesh(new THREE.PlaneGeometry(2 * HALF + 80, 2 * HALF + 80), grassMat(Math.round((2 * HALF + 80) / 10)));
   gr.rotation.x = -Math.PI / 2; gr.position.y = -0.03; gr.receiveShadow = true; city.add(gr);
   const lb = new GeoBatch(), zb = new GeoBatch(), sb = new GeoBatch();
   for (let i = 0; i <= NB; i++) {

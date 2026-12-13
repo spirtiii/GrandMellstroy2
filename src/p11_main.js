@@ -44,7 +44,7 @@ function updMiniHud() {
 
 /* =================== MINIMAP =================== */
 const mapC = $('#map'), mg = mapC.getContext('2d');
-const mapBase = document.createElement('canvas'); const MB = 600, MS = MB / (2 * LIMIT);
+const mapBase = document.createElement('canvas'); const MB = 1800, MS = MB / (2 * LIMIT);
 mapBase.width = mapBase.height = MB;
 {
   const g = mapBase.getContext('2d'); g.fillStyle = '#5f8f4a'; g.fillRect(0, 0, MB, MB);
@@ -209,7 +209,7 @@ function step(dt) {
   wheelI = 0; updCars(dt);
   if (P.car) { P.x = P.car.x; P.z = P.car.z; P.y = P.car.y; }
   updProps(dt); updRockets(dt);
-  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updPart1(dt); updFun(dt); updAction105(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
+  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updPart1(dt); updFun(dt); updAction105(dt); updWorld(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
   if (P.inside) for (const n of P.inside.npcs) { n.anim.mode = n.cow ? 'cower' : 'idle'; animate(n, dt); }
   if (gunfireT > 0) gunfireT -= dt;
   if (hurtFlash > 0) { hurtFlash -= dt; if (hurtFlash <= 0) $('#flash').style.opacity = 0; }

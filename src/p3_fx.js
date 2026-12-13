@@ -17,9 +17,15 @@ function audioInit() {
   if (AC) return; try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
   master = AC.createGain(); master.gain.value = .7 * (typeof SET !== 'undefined' ? SET.vol : 1); master.connect(AC.destination);
   mkLoop('engine', 'sawtooth', 60); mkLoop('engine2', 'square', 30); mkLoop('siren', 'triangle', 700);
+  // v11: a real recorded engine loop (CC0, domasx2 @ opengameart) replaces the sawtooth once it has loaded
+  loadSnd('snd/engine.wav').then(b => { const l = loops.engine; if (!b || !l) return; const src = AC.createBufferSource(); src.buffer = b; src.loop = true; src.connect(l.filt); l.filt.frequency.value = 5200; src.start(); try { l.src.stop(); } catch (e) {} l.src = src; l.base = 95; l.vk = 3.2; });
+  loadSnd('snd/start.wav');
   mkLoop('skid', 'noise', 1800, 3); mkLoop('rain', 'noise', 3000, .3); mkLoop('rotor', 'noise', 120, .8); mkLoop('wind', 'noise', 500, .5);
 }
-function setLoop(name, vol, freq) { const l = loops[name]; if (!l) return; l.g.gain.setTargetAtTime(vol, AC.currentTime, .05); if (freq !== undefined) { if (l.src.frequency) l.src.frequency.setTargetAtTime(freq, AC.currentTime, .05); else l.filt.frequency.setTargetAtTime(freq, AC.currentTime, .05); } }
+const SNDB = {};
+function loadSnd(u) { if (SNDB[u]) return SNDB[u]; return SNDB[u] = fetch(u).then(r => r.arrayBuffer()).then(a => new Promise((ok, no) => AC.decodeAudioData(a, ok, no))).catch(() => null); }
+function playSnd(u, v = 1) { if (!AC || !SNDB[u]) return; SNDB[u].then(b => { if (!b) return; const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; g.gain.value = v; s.connect(g); g.connect(master); s.start(); }); }
+function setLoop(name, vol, freq) { const l = loops[name]; if (!l) return; l.g.gain.setTargetAtTime(vol * (l.vk || 1), AC.currentTime, .05); if (l.base && freq !== undefined) { l.src.playbackRate.setTargetAtTime(clamp(freq / l.base, .45, 2.4), AC.currentTime, .05); return; } if (freq !== undefined) { if (l.src.frequency) l.src.frequency.setTargetAtTime(freq, AC.currentTime, .05); else l.filt.frequency.setTargetAtTime(freq, AC.currentTime, .05); } }
 // v10.5 sound kit: layered gunshots with a street-echo tail, real-ish pain voices, bone cracks
 let revIn = null;
 function revBus() {

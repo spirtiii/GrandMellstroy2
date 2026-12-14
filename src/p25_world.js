@@ -15,15 +15,21 @@ function wFbm(x, z, o = 4) { let s = 0, a = .5, f = 1; for (let i = 0; i < o; i+
 function lakeD(x, z) { return Math.hypot(x - LAKE.x, z - LAKE.z) / (LAKE.r * (1 + .12 * Math.sin(Math.atan2(z - LAKE.z, x - LAKE.x) * 3))); }
 function rawTerrain(x, z) {
   const m = Math.max(Math.abs(x), Math.abs(z)), d = m - SKIRT; if (d <= 0) return .22;
-  const k = ws(0, 170, d);
+  const k = ws(110, 300, d); // v11.2: flat suburbs between the city and the ring road, hills beyond
   let h = .22 + k * ((wFbm(x * .0035 + 7, z * .0035 - 3) * .5 + .5) * 30 + wFbm(x * .014, z * .014, 3) * 3.5);
   const ridge = 1 - Math.abs(wFbm(x * .004 + 3, z * .004 + 9, 5)); h += ws(-470, -950, z) * (45 + 150 * ridge * ridge);   // north range
   const cz = coastZ(x), sea = ws(cz - 170, cz - 70, z);
   h += ws(LIMIT - 240, WE, m) * 140 * (1 - sea) * (.6 + .4 * ridge);                                                     // rim
   if (z > cz - 95) { h = lerp(h, .9, ws(cz - 95, cz - 25, z)); if (z > cz - 25) h = Math.max(-14, .9 - (z - cz + 25) * .13); } // beach + sea
   const ld = lakeD(x, z); if (ld < 1.35) { h = lerp(h, 1, ws(1.35, 1, ld)); if (ld < 1) h = WL - .15; }
+  for (const D of DISTRICTS) { const e = distE(D, x, z); if (e < 1.1) h = lerp(h, .4, 1 - ws(.82, 1.1, e)); }
   return h;
 }
+// ---------- v11.2: districts with crooked streets, one per side of the city ----------
+var DISTRICTS = [];
+const dLoc = (D, x, z) => [x * D.ax + z * D.az, -x * D.az + z * D.ax];               // radial, lateral
+const dPt = (D, r, l) => [D.ax * r - D.az * l, D.az * r + D.ax * l];
+function distE(D, x, z) { const [r, l] = dLoc(D, x, z); return Math.max(Math.abs(l) / D.lat, Math.abs(r - (D.r0 + D.r1) / 2) / ((D.r1 - D.r0) / 2 + 8)); }
 // ---------- roads ----------
 const WROADS = [];
 function catmull(P, step = 4, closed = false) {
@@ -52,6 +58,12 @@ function addWRoad(name, pts, w, opt = {}) {
   addWRoad('Кольцевая', catmull(ring, 4, true), 16, { loop: true, lamps: true });
   for (const [dx, dz, t] of [[0, 1, Math.PI / 2], [0, -1, -Math.PI / 2], [1, 0, 0], [-1, 0, Math.PI]]) {
     const [hx, hz] = hwAt(t), s0 = HALF + 6; addWRoad('Выезд', catmull([[dx * s0, dz * s0], [dx * (s0 + 60) , dz * (s0 + 60)], [hx * .9, hz * .9], [hx, hz]], 4), 14, { fromCity: true, lamps: true });
+  }
+  for (const [id, name, ax, az, t] of [['nah', 'Нахаловка', 0, -1, -Math.PI / 2], ['nov', 'Новостройки', 0, 1, Math.PI / 2], ['prom', 'Промзона', 1, 0, 0], ['shan', 'Шанхай', -1, 0, Math.PI]]) {
+    const [hx, hz] = hwAt(t), r1 = Math.hypot(hx, hz) - 30, D = { id, name, ax, az, r0: SKIRT + 18, r1, lat: 150, streets: [] }; DISTRICTS.push(D);
+    const wob = (k, a) => Math.sin(k * 1.7 + a) * 9 + Math.sin(k * 3.1 + a * 2) * 5;
+    for (const [fk, seed] of [[.3, 1], [.74, 4]]) { const r = D.r0 + (D.r1 - D.r0) * fk, P = []; for (let l = -150; l <= 150; l += 37.5) P.push(dPt(D, r + wob(l / 37.5, seed + ax * 3 + az), l)); D.streets.push(addWRoad('ул. ' + name, catmull(P, 4), 9, { lamps: true })); }
+    for (const [l0, seed] of [[-82, 7], [84, 9]]) { const P = []; for (let r = D.r0 - 32, k = 0; r <= D.r1 + 22; r += 30, k++) P.push(dPt(D, r, l0 + (r < D.r0 + 5 || r > D.r1 ? 0 : wob(k, seed + az)))); D.streets.push(addWRoad('пр. ' + name, catmull(P, 4), 9, { lamps: true })); }
   }
   const bt = Math.PI / 2 + .45, [bx, bz] = hwAt(bt);
   addWRoad('Пляжная', catmull([[bx, bz], [bx - 30, bz + 60], [-310, coastZ(-310) - 110], [-250, coastZ(-250) - 55]], 4), 10);
@@ -122,13 +134,13 @@ const wMat = (o) => Q.pbr ? new THREE.MeshStandardMaterial(o) : new THREE.MeshLa
 // ---------- road meshes ----------
 {
   const P = [], U = [], I = [];
-  for (const r of WROADS) {
-    const n = r.pts.length, segs = r.loop ? n : n - 1, base = P.length / 3, u0 = r.w > 12 ? 0 : .2, u1 = r.w > 12 ? 1 : .8;
+  for (const [ri, r] of WROADS.entries()) {
+    const lift = .06 + (r.loop ? .03 : (ri % 7) * .005), n = r.pts.length, segs = r.loop ? n : n - 1, base = P.length / 3, u0 = r.w > 12 ? 0 : .2, u1 = r.w > 12 ? 1 : .8;
     for (let i = 0; i <= segs; i++) {
       const p = r.pts[i % n], pv = r.pts[r.loop ? (i - 1 + n) % n : Math.max(0, i - 1)], nx0 = r.pts[r.loop ? (i + 1) % n : Math.min(n - 1, i + 1)];
       const dx = nx0.x - pv.x, dz = nx0.z - pv.z, L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L, v = (i === n ? r.len : p.s) / r.w;
       for (const sd of [-1, 1]) { const x = p.x + nx * sd * r.w / 2, z = p.z + nz * sd * r.w / 2, m = Math.max(Math.abs(x), Math.abs(z));
-        P.push(x, (m < SKIRT ? .22 : worldY(x, z)) + .06, z); U.push(sd < 0 ? u0 : u1, v); }
+        P.push(x, (m < SKIRT ? .22 : worldY(x, z)) + lift, z); U.push(sd < 0 ? u0 : u1, v); }
       if (i < segs) { const k = base + i * 2; I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
     }
   }
@@ -235,11 +247,11 @@ const VHOUSES = [];
     const y = worldY(x, z) - .3, H = 3.2 + (W > 9 ? 2.8 : 0), c = Math.cos(yaw), s = Math.sin(yaw), R = (lx, ly, lz) => [x + lx * c + lz * s, y + ly, z - lx * s + lz * c];
     const corners = [[-W / 2, -D / 2], [W / 2, -D / 2], [W / 2, D / 2], [-W / 2, D / 2]];
     for (let k = 0; k < 4; k++) { const [ax, az] = corners[k], [bx, bz] = corners[(k + 1) % 4], L = Math.hypot(bx - ax, bz - az), nx = (bz - az) / L, nz = -(bx - ax) / L;
-      wallB.quad(R(ax, 0, az), R(bx, 0, bz), R(bx, H, bz), R(ax, H, az), [nx * c + nz * s, 0, -nx * s + nz * c], [[0, 0], [L / 3, 0], [L / 3, H / 3], [0, H / 3]]); }
+      wallB.quad(R(bx, 0, bz), R(ax, 0, az), R(ax, H, az), R(bx, H, bz), [nx * c + nz * s, 0, -nx * s + nz * c], [[0, 0], [L / 3, 0], [L / 3, H / 3], [0, H / 3]]); }
     const rh = W * .32, ov = .5; // gable roof along D
     for (const sd of [-1, 1]) { const ny = W / 2, nn = [sd * rh * c / ny, 1, -sd * rh * s / ny];
       roofB.quad(R(sd * (W / 2 + ov), H - .25, D / 2 + ov), R(sd * (W / 2 + ov), H - .25, -D / 2 - ov), R(0, H + rh, -D / 2 - ov), R(0, H + rh, D / 2 + ov), nn, [[0, 0], [(D + 2 * ov) / 3, 0], [(D + 2 * ov) / 3, W / 4], [0, W / 4]]);
-      const gz = sd * D / 2; wallB.quad(R(-W / 2, H, gz), R(W / 2, H, gz), R(0, H + rh, gz), R(0, H + rh, gz), [s * sd, 0, c * sd], [[0, 0], [W / 3, 0], [W / 6, rh / 3], [W / 6, rh / 3]]); }
+      const gz = sd * D / 2, ga = sd < 0 ? W / 2 : -W / 2; wallB.quad(R(-ga, H, gz), R(ga, H, gz), R(0, H + rh, gz), R(0, H + rh, gz), [s * sd, 0, c * sd], [[0, 0], [W / 3, 0], [W / 6, rh / 3], [W / 6, rh / 3]]); }
     const r = Math.hypot(W, D) / 2; addBox(x - r * .72, x + r * .72, z - r * .72, z + r * .72, y + H + rh, 'house', y - .5); VHOUSES.push({ x, z, y, H });
   };
   for (let i = 0, k = 0; i < road.pts.length; i += 1) { const p = road.pts[i]; if (Math.hypot(p.x - VILLAGE.x, p.z - VILLAGE.z) > 140 || i % 7) continue;
@@ -333,7 +345,7 @@ camera.far = 1900; camera.updateProjectionMatrix();
   for (const [w, col] of [[1.35, '#2a2d33'], [1, '#6c7079']]) for (const r of WROADS) { g.strokeStyle = r.loop ? (w > 1 ? '#2a2d33' : '#e0a030') : col; g.lineWidth = r.w * sc * w; g.beginPath(); r.pts.forEach((p, i) => i ? g.lineTo(tx(p.x), tx(p.z)) : g.moveTo(tx(p.x), tx(p.z))); if (r.loop) g.closePath(); g.stroke(); }
   const a = tx(-HALF - 8), b = (2 * HALF + 16) * sc; g.drawImage(city, a, a, b, b, a, a, b, b);
   g.fillStyle = '#fff'; g.font = `700 ${Math.round(28 * sc * 2)}px Rubik, sans-serif`; g.textAlign = 'center';
-  for (const [t, x, z] of [['МЕЛСТРОЕВКА', VILLAGE.x, VILLAGE.z - 60], ['ОЗЕРО', LAKE.x, LAKE.z], ['ПЛЯЖ', -250, coastZ(-250) - 20], ['ГОРА', 0, -860]]) g.fillText(t, tx(x), tx(z));
+  for (const [t, x, z] of [['МЕЛСТРОЕВКА', VILLAGE.x, VILLAGE.z - 60], ['ОЗЕРО', LAKE.x, LAKE.z], ['ПЛЯЖ', -250, coastZ(-250) - 20], ['ГОРА', 0, -860], ...DISTRICTS.map(D => { const [x, z] = dPt(D, (D.r0 + D.r1) / 2, 0); return [D.name.toUpperCase(), x, z]; })]) g.fillText(t, tx(x), tx(z));
 }
 
 // v11: the starter cranks when Мелстрой gets into a car (CC0 recording, looneybits @ opengameart)

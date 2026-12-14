@@ -154,6 +154,7 @@ function buildInterior(d) {
     const desk = new THREE.Group(); fpart(desk, rboxGeo(3.5, 1.1, .8, .03), fmat('gloss', 0xffffff), 0, .55, 0); desk.userData.size = [3.5, .8]; placeF(grp, desk, X, Z, 4, 2, 0);
     const doc = makeHuman({ shirt: 0xffffff, pants: 0xffffff, apron: true, glasses: true, hat: 'none', winter: false }); doc.root.position.set(X + 4, 0, Z + 1.2); doc.root.rotation.y = 0; npcs.push(doc);
     placeF(grp, fPlant(1.2), X, Z, W / 2 - .5, -D / 2 + .5, 0, false);
+    spots.push({ x: X + .5, z: Z + 3, label: 'СПРАВКА', icon: '📄', fn: () => { if (S.money < 5000) return toast('Справка-отсрочка от ТЦК — 5 000 ₽', 'bad', 1800); S.money -= 5000; S.tckFreeT = GT.t + 900; updHud(); sfx('cash'); toast('📄 Справка «Негоден»: <b>15 минут ТЦК не приедет</b>', 'good', 2400); } });
     spots.push({ x: X + 4, z: Z + 3, label: 'ЛЕЧЕНИЕ', icon: '✚', fn: () => { if (S.hp >= 100) return toast('Врач: «Здоров как бык»', '', 1600); if (S.money < 200) return toast('Лечение 200 ₽', 'bad'); S.money -= 200; S.hp = 100; updHud(); sfx('cash'); toast('Подлатали. <b>HP 100</b>', 'good'); } });
   } else if (kind === 'mansion') {
     const gold = 0xd4af37;
@@ -331,7 +332,7 @@ function openPause() {
   pzEl.innerHTML = `<div class="pw"><div class="ph"><h3>ПАУЗА</h3>
     <div class="mis"><i>${done ? 'Сюжет пройден' : `Миссия ${S.story + 1} из ${MISSIONS.length}`}</i>${done ? 'С Новым годом, Кривозаводск! 🎆' : m.t}<div class="bar"><u style="width:${Math.round(S.story / MISSIONS.length * 100)}%"></u></div></div>
     <div class="stat"><div class="st"><i>Деньги</i><b>₽ ${fmt(S.money)}</b></div><div class="st"><i>Подписчики</i><b>👥 ${fmt(S.subs)}</b></div><div class="st"><i>Здоровье</i><b>❤ ${Math.round(S.hp)}</b></div><div class="st"><i>Розыск</i><b>${'★'.repeat(S.wanted) || '—'}</b></div></div>
-    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v11.1</div></div>
+    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v11.2</div></div>
     <div class="tiles">${tiles.map(([k, ic, name, sub], i) => `<button class="t ${k === 'go' ? 'go' : ''}" data-i="${i}"><em>${ic}</em><span>${name}${sub && k !== 'go' ? `<br><small>${sub}</small>` : ''}</span></button>`).join('')}</div></div>`;
   pzEl.style.display = 'block';
   pzEl.querySelectorAll('.t').forEach(b => b.addEventListener('pointerup', e => { e.stopPropagation(); sfx('click'); const t = tiles[+b.dataset.i]; t[4](); if (pzEl.style.display === 'block' && !['go', 'map', 'ach', 'job', 'save'].includes(t[0])) openPause(); }));

@@ -29,7 +29,7 @@ function spawnChar(kind, x, z, o = {}) {
   if (kind === 'cop') look = { shirt: 0x1a3d7c, pants: 0x14213d, cap: 0x14213d, shoe: 0x111111 };
   if (kind === 'swat') look = { shirt: 0x263238, pants: 0x263238, cap: 0x111111, vest: 0x37474f, shoe: 0x111111 };
   if (kind === 'enemy') look = { shirt: o.shirt ?? 0xb71c1c, pants: 0x212121 };
-  if (kind === 'gang') look = { shirt: pick([0x1c1c1c, 0x283593, 0x37474f]), pants: pick([0x1c1c1c, 0x283593]), stripes: 0xffffff, cap: pick([0x111111, undefined]), shoe: 0xf5f5f5 };
+  if (kind === 'gang' && o.gangLook) look = { ...o.gangLook }; else if (kind === 'gang') look = { shirt: pick([0x1c1c1c, 0x283593, 0x37474f]), pants: pick([0x1c1c1c, 0x283593]), stripes: 0xffffff, cap: pick([0x111111, undefined]), shoe: 0xf5f5f5 };
   const h = makeHuman(look);
   const c = { kind, h, x, z, y: groundY(x, z), yaw: rand(0, 6.28), hp: { cop: 80, swat: 140, enemy: o.hp ?? 90, gang: 70 }[kind] ?? 50, dead: false, deadT: 0, state: 'walk', speed: 0, fireCd: rand(.5, 1.5), losT: rand(0, .3), see: false, aggro: false, downT: 0, ...o };
   c.weapon = o.weapon ?? (kind === 'cop' ? 'pistol' : kind === 'swat' ? 'uzi' : kind === 'gang' ? pick(['bat', 'pistol', 'fist']) : kind === 'enemy' ? (o.boss ? 'uzi' : 'pistol') : 'fist');
@@ -262,7 +262,7 @@ function updFighter(c, dt, dP) {
   const isCop = c.kind === 'cop' || c.kind === 'swat';
   let hostile;
   if (isCop) hostile = S.wanted > 0;
-  else if (c.kind === 'gang') { if (!c.aggro && dP < 7 && !P.car && !P.dead) { c.warnT = (c.warnT || 0) + dt; if (!c.warned) { c.warned = 1; bubble(c, pick(GANG_LINES), 2.2); } if (c.warnT > 3.5) groupAggro(c); } else c.warnT = 0; if (gunfireT > 0 && Math.hypot(gunfireX - c.x, gunfireZ - c.z) < 25) groupAggro(c); hostile = c.aggro && dP < 70; }
+  else if (c.kind === 'gang') { if (!c.aggro && dP < 7 && !P.car && !P.dead) { c.warnT = (c.warnT || 0) + dt; if (!c.warned) { c.warned = 1; bubble(c, pick(c.lines || GANG_LINES), 2.2); } if (c.warnT > 3.5) groupAggro(c); } else c.warnT = 0; if (gunfireT > 0 && Math.hypot(gunfireX - c.x, gunfireZ - c.z) < 25) groupAggro(c); hostile = c.aggro && dP < 70; }
   else { if (!c.aggro && dP < 30 && c.see) groupAggro(c); hostile = c.aggro; }
   if (!hostile || P.dead || P.inside) {
     if (c.guard) { const dx = c.guard.x - c.x, dz = c.guard.z - c.z; if (Math.hypot(dx, dz) > 2.5) { moveChar(c, dx, dz, 2, dt); return { mode: 'idle', aim: false }; } }

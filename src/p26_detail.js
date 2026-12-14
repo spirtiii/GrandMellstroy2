@@ -94,7 +94,7 @@ let zoneT = 0;
 function updZones(dt) {
   if ((zoneT -= dt) > 0 || P.inside || CS.on) return; zoneT = 1;
   for (const z of ZONES) {
-    if (Math.hypot(z.x - P.x, z.z - P.z) > 170) continue;
+    if (Math.hypot(z.x - P.x, z.z - P.z) > (z.R || 170)) continue;
     const have = chars.filter(c => c.zone === z && !c.dead).length;
     if (have < Math.round(z.n * crowdK)) { const [x, zz] = z.at(); if (Math.hypot(x - P.x, zz - P.z) < 25) continue;
       const c = spawnChar('ped', x, zz, { noRole: true, ...z.look, look: { ...z.look } }); c.zone = z; c.role = 'zone'; c.zp = [x, zz]; c.zT = rand(1, 6); c.walkSp = z.name === 'hockey' ? 3.2 : 1.2; }
@@ -119,6 +119,7 @@ var crowdK = 1;
 let regT = 0, regName = '';
 function regionAt(x, z) {
   if (Math.max(Math.abs(x), Math.abs(z)) < SKIRT) return 'Кривозаводск';
+  { const D = districtAt(x, z); if (D) return D.name; }
   if (lakeD(x, z) < 1.5) return 'Озеро Ледяное';
   if (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < 210) return 'Мелстроевка';
   if (Math.hypot(x - GAS.x, z - GAS.z) < 60) return 'АЗС «МЕЛ-ОЙЛ»';

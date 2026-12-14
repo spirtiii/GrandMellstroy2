@@ -114,8 +114,13 @@ function building(x0, x1, z0, z1, h, pal, shopFloor, sv = 0) {
   const t = .35; parapetB.box(x0, x1, h, h + .8, z0, z0 + t); parapetB.box(x0, x1, h, h + .8, z1 - t, z1); parapetB.box(x0, x0 + t, h, h + .8, z0, z1); parapetB.box(x1 - t, x1, h, h + .8, z0, z1);
   const n = irand(1, 3); for (let i = 0; i < n; i++) { const w = rand(1.5, 3.5), d = rand(1.5, 3), x = rand(x0 + 2, x1 - 2 - w), z = rand(z0 + 2, z1 - 2 - d); roofStuff.box(x, x + w, h, h + rand(1, 2.2), z, z + d); }
   if (h > 20 && Math.random() < .5) { const x = (x0 + x1) / 2, z = (z0 + z1) / 2; roofStuff.box(x - 1.5, x + 1.5, h + 2.5, h + 5, z - 1.5, z + 1.5); roofStuff.box(x - 1.3, x - 1.1, h, h + 2.5, z - 1.3, z - 1.1); roofStuff.box(x + 1.1, x + 1.3, h, h + 2.5, z + 1.1, z + 1.3); }
+  // v11.1: real relief — plinth, cornice, drainpipes on two corners
+  if (pal !== 6) { parapetB.box(x0 - .14, x1 + .14, 0, shopFloor ? .5 : .75, z0 - .14, z1 + .14); parapetB.box(x0 - .32, x1 + .32, h - .42, h - .05, z0 - .32, z1 + .32);
+    for (const [px, pz] of [[x0 - .1, z0 - .1], [x1 + .1, z1 + .1]]) roofStuff.box(px - .09, px + .09, .3, h - .4, pz - .09, pz + .09); }
+  BLDS.push({ x0, x1, z0, z1, h, pal, shop: !!shopFloor });
   addBox(x0, x1, z0, z1, h);
 }
+const BLDS = [];
 function addDoor(x, z, nx, nz, kind, name, extra = {}) { const d = { x, z, nx, nz, kind, name, id: doors.length, ...extra }; doors.push(d); return d; }
 function facadeDoor(x0, x1, z0, z1, side, kind, name, extra, off = 0) {
   const cx = (x0 + x1) / 2 + off * (x1 - x0), cz = (z0 + z1) / 2 + off * (z1 - z0);

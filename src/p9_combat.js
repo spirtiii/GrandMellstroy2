@@ -239,16 +239,16 @@ function populate(dt) {
   for (let i = chars.length - 1; i >= 0; i--) { const c = chars[i]; if (c.keep) continue; if ((c.dead && c.deadT > 30 && !near(c, 40)) || !near(c, 140)) removeChar(c); }
   for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.keep || c === P.car || c.owned) continue; if (!near(c, 180)) removeCar(c); }
   const peds = chars.filter(c => c.kind === 'ped' && !c.dead).length;
-  const want = (TOD.night > .6 ? 24 : TOD.rain > .5 ? 26 : 42) * (isMobile ? .8 : 1.1);
+  const want = (TOD.night > .6 ? 34 : TOD.rain > .5 ? 38 : 62) * (isMobile ? .85 : 1.1) * crowdK; // v11.1: busier streets
   if (peds < want) {
-    for (let t = 0; t < 5; t++) {
+    for (let t = 0; t < (peds < want * .6 ? 9 : 5); t++) {
       const n = NAV[irand(0, NAV.length - 1)]; const d = Math.hypot(n.x - P.x, n.z - P.z); if (d < 35 || d > 100) continue;
       _v.set(n.x, 1, n.z).project(camera); if (d < 70 && _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05) continue;
       const c = spawnChar('ped', n.x, n.z); c.node = c.target = NAV.indexOf(n); break;
     }
   }
   const traffic = cars.filter(c => c.driver === 'npc').length;
-  if (traffic < (isMobile ? 15 : 22)) spawnTraffic(wpick(TRAFFIC_MIX), P.x, P.z, 55, 150);
+  if (traffic < Math.round((isMobile ? 22 : 30) * crowdK)) spawnTraffic(wpick(TRAFFIC_MIX), P.x, P.z, 55, 150);
   const parked = cars.filter(c => !c.driver && !c.owned && !c.dead && !c.roadblock).length;
   if (parked < 10) { const s = pick(parkSpots); const d = Math.hypot(s.x - P.x, s.z - P.z); if (d > 40 && d < 130 && !cars.some(c => Math.hypot(c.x - s.x, c.z - s.z) < 6)) { _v.set(s.x, 1, s.z).project(camera); if (!(d < 80 && _v.z < 1 && Math.abs(_v.x) < 1 && Math.abs(_v.y) < 1)) { const c = makeCar(pick(['sedan', 'sedan', 'sedan', 'oka', 'oka', 'uaz', 'sport', 'van', 'taxi', 'gelik', 'limo'])); c.x = s.x; c.z = s.z; c.yaw = s.yaw; c.y = groundY(s.x, s.z); c.brake = 1; cars.push(c); } } }
   if (S.wanted === 0) {

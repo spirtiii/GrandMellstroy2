@@ -209,7 +209,7 @@ function step(dt) {
   wheelI = 0; updCars(dt);
   if (P.car) { P.x = P.car.x; P.z = P.car.z; P.y = P.car.y; }
   updProps(dt); updRockets(dt);
-  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updPart1(dt); updFun(dt); updAction105(dt); updWorld(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
+  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updPart1(dt); updFun(dt); updAction105(dt); updWorld(dt); updZones(dt); updRegion(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
   if (P.inside) for (const n of P.inside.npcs) { n.anim.mode = n.cow ? 'cower' : 'idle'; animate(n, dt); }
   if (gunfireT > 0) gunfireT -= dt;
   if (hurtFlash > 0) { hurtFlash -= dt; if (hurtFlash <= 0) $('#flash').style.opacity = 0; }
@@ -251,19 +251,27 @@ function frame(now) {
   fpsAcc += dt; fpsN++; if (fpsAcc > 1) { FPS = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; adaptQuality(); }
 }
 // adaptive resolution: keep the game smooth on weak phones
-let curPR = renderer.getPixelRatio(), slowS = 0, fastS = 0;
+let curPR = renderer.getPixelRatio(), slowS = 0, fastS = 0, perfStep = 0;
+// v11.1: aim for a steady 60 fps. Every 2 slow seconds one cheap thing goes; resolution is the last resort.
+const PERF_LADDER = [
+  () => { if (!composer || !Q.msaa) return false; for (const rt of [composer.renderTarget1, composer.renderTarget2]) { rt.samples = 0; rt.dispose(); } Q.msaa = 0; return true; },
+  () => { if (crowdK <= .8) return false; crowdK = .8; return true; },
+  () => { if (!bloomPass || !bloomPass.enabled) return false; bloomPass.enabled = false; return true; },
+  () => { if (!Q.shadow || shadowEvery >= 3) return false; shadowEvery = 3; renderer.shadowMap.autoUpdate = false; if (sun.shadow.mapSize.x > 512) { sun.shadow.mapSize.set(512, 512); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } return true; },
+  () => { if (curPR <= 1.2) return false; curPR = Math.max(1.2, curPR - .2); setPR(); return true; },
+  () => { if (wFar <= 520) return false; wFar = 520; camera.far = 1200; camera.updateProjectionMatrix(); crowdK = .65; return true; },
+  () => { if (curPR <= 1) return false; curPR = Math.max(1, curPR - .1); setPR(); return true; },
+  () => { if (crowdK <= .5) return false; crowdK = .5; return true; },
+  () => { if (curPR <= .75) return false; curPR = Math.max(.75, curPR - .1); setPR(); return true; },
+];
 function adaptQuality() {
   if (!playing || paused || document.hidden) return;
-  if (FPS < 30) { slowS++; fastS = 0; } else if (FPS > 55) { fastS++; slowS = 0; } else { slowS = Math.max(0, slowS - 1); fastS = 0; }
-  // v10.1: cheap things go first, the resolution last (a blurry picture is the worst trade on a phone)
-  if (slowS >= 4) {
-    slowS = 0;
-    if (bloomPass && bloomPass.enabled) bloomPass.enabled = false;
-    else if (Q.shadow && shadowEvery < 3) { shadowEvery = 3; renderer.shadowMap.autoUpdate = false; if (sun.shadow.mapSize.x > 512) { sun.shadow.mapSize.set(512, 512); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } }
-    else if (curPR > 1) { curPR = Math.max(1, curPR - .15); setPR(); }
-    else if (curPR > .85) { curPR = .85; setPR(); }
-  }
-  if (fastS >= 8 && curPR < Math.min(devicePixelRatio, Q.pr)) { fastS = 0; curPR = Math.min(Q.pr, curPR + .1); setPR(); }
+  if (FPS < 54) { slowS++; fastS = 0; } else if (FPS > 59) { fastS++; slowS = 0; } else { slowS = Math.max(0, slowS - 1); fastS = 0; }
+  if (slowS >= 2) { slowS = 0; for (let i = 0; i < PERF_LADDER.length; i++) if (PERF_LADDER[i]()) { perfStep = Math.max(perfStep, i + 1); break; } }
+  if (fastS >= 6) { fastS = 0;
+    if (crowdK < .8) crowdK = Math.min(1, crowdK + .1);
+    else if (curPR < Math.min(devicePixelRatio, Q.pr) - .05) { curPR = Math.min(Q.pr, curPR + .1); setPR(); }
+    else if (crowdK < 1) crowdK = Math.min(1, crowdK + .1); }
 }
 function setPR() { renderer.setPixelRatio(curPR); if (composer) composer.setPixelRatio(curPR); resize(); }
 

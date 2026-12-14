@@ -507,8 +507,13 @@ function building(x0, x1, z0, z1, h, pal, shopFloor, sv = 0) {
   const t = .35; parapetB.box(x0, x1, h, h + .8, z0, z0 + t); parapetB.box(x0, x1, h, h + .8, z1 - t, z1); parapetB.box(x0, x0 + t, h, h + .8, z0, z1); parapetB.box(x1 - t, x1, h, h + .8, z0, z1);
   const n = irand(1, 3); for (let i = 0; i < n; i++) { const w = rand(1.5, 3.5), d = rand(1.5, 3), x = rand(x0 + 2, x1 - 2 - w), z = rand(z0 + 2, z1 - 2 - d); roofStuff.box(x, x + w, h, h + rand(1, 2.2), z, z + d); }
   if (h > 20 && Math.random() < .5) { const x = (x0 + x1) / 2, z = (z0 + z1) / 2; roofStuff.box(x - 1.5, x + 1.5, h + 2.5, h + 5, z - 1.5, z + 1.5); roofStuff.box(x - 1.3, x - 1.1, h, h + 2.5, z - 1.3, z - 1.1); roofStuff.box(x + 1.1, x + 1.3, h, h + 2.5, z + 1.1, z + 1.3); }
+  // v11.1: real relief — plinth, cornice, drainpipes on two corners
+  if (pal !== 6) { parapetB.box(x0 - .14, x1 + .14, 0, shopFloor ? .5 : .75, z0 - .14, z1 + .14); parapetB.box(x0 - .32, x1 + .32, h - .42, h - .05, z0 - .32, z1 + .32);
+    for (const [px, pz] of [[x0 - .1, z0 - .1], [x1 + .1, z1 + .1]]) roofStuff.box(px - .09, px + .09, .3, h - .4, pz - .09, pz + .09); }
+  BLDS.push({ x0, x1, z0, z1, h, pal, shop: !!shopFloor });
   addBox(x0, x1, z0, z1, h);
 }
+const BLDS = [];
 function addDoor(x, z, nx, nz, kind, name, extra = {}) { const d = { x, z, nx, nz, kind, name, id: doors.length, ...extra }; doors.push(d); return d; }
 function facadeDoor(x0, x1, z0, z1, side, kind, name, extra, off = 0) {
   const cx = (x0 + x1) / 2 + off * (x1 - x0), cz = (z0 + z1) / 2 + off * (z1 - z0);
@@ -3211,16 +3216,16 @@ function populate(dt) {
   for (let i = chars.length - 1; i >= 0; i--) { const c = chars[i]; if (c.keep) continue; if ((c.dead && c.deadT > 30 && !near(c, 40)) || !near(c, 140)) removeChar(c); }
   for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.keep || c === P.car || c.owned) continue; if (!near(c, 180)) removeCar(c); }
   const peds = chars.filter(c => c.kind === 'ped' && !c.dead).length;
-  const want = (TOD.night > .6 ? 24 : TOD.rain > .5 ? 26 : 42) * (isMobile ? .8 : 1.1);
+  const want = (TOD.night > .6 ? 34 : TOD.rain > .5 ? 38 : 62) * (isMobile ? .85 : 1.1) * crowdK; // v11.1: busier streets
   if (peds < want) {
-    for (let t = 0; t < 5; t++) {
+    for (let t = 0; t < (peds < want * .6 ? 9 : 5); t++) {
       const n = NAV[irand(0, NAV.length - 1)]; const d = Math.hypot(n.x - P.x, n.z - P.z); if (d < 35 || d > 100) continue;
       _v.set(n.x, 1, n.z).project(camera); if (d < 70 && _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05) continue;
       const c = spawnChar('ped', n.x, n.z); c.node = c.target = NAV.indexOf(n); break;
     }
   }
   const traffic = cars.filter(c => c.driver === 'npc').length;
-  if (traffic < (isMobile ? 15 : 22)) spawnTraffic(wpick(TRAFFIC_MIX), P.x, P.z, 55, 150);
+  if (traffic < Math.round((isMobile ? 22 : 30) * crowdK)) spawnTraffic(wpick(TRAFFIC_MIX), P.x, P.z, 55, 150);
   const parked = cars.filter(c => !c.driver && !c.owned && !c.dead && !c.roadblock).length;
   if (parked < 10) { const s = pick(parkSpots); const d = Math.hypot(s.x - P.x, s.z - P.z); if (d > 40 && d < 130 && !cars.some(c => Math.hypot(c.x - s.x, c.z - s.z) < 6)) { _v.set(s.x, 1, s.z).project(camera); if (!(d < 80 && _v.z < 1 && Math.abs(_v.x) < 1 && Math.abs(_v.y) < 1)) { const c = makeCar(pick(['sedan', 'sedan', 'sedan', 'oka', 'oka', 'uaz', 'sport', 'van', 'taxi', 'gelik', 'limo'])); c.x = s.x; c.z = s.z; c.yaw = s.yaw; c.y = groundY(s.x, s.z); c.brake = 1; cars.push(c); } } }
   if (S.wanted === 0) {
@@ -3570,7 +3575,7 @@ function openPause() {
   pzEl.innerHTML = `<div class="pw"><div class="ph"><h3>ПАУЗА</h3>
     <div class="mis"><i>${done ? 'Сюжет пройден' : `Миссия ${S.story + 1} из ${MISSIONS.length}`}</i>${done ? 'С Новым годом, Кривозаводск! 🎆' : m.t}<div class="bar"><u style="width:${Math.round(S.story / MISSIONS.length * 100)}%"></u></div></div>
     <div class="stat"><div class="st"><i>Деньги</i><b>₽ ${fmt(S.money)}</b></div><div class="st"><i>Подписчики</i><b>👥 ${fmt(S.subs)}</b></div><div class="st"><i>Здоровье</i><b>❤ ${Math.round(S.hp)}</b></div><div class="st"><i>Розыск</i><b>${'★'.repeat(S.wanted) || '—'}</b></div></div>
-    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v11.0</div></div>
+    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v11.1</div></div>
     <div class="tiles">${tiles.map(([k, ic, name, sub], i) => `<button class="t ${k === 'go' ? 'go' : ''}" data-i="${i}"><em>${ic}</em><span>${name}${sub && k !== 'go' ? `<br><small>${sub}</small>` : ''}</span></button>`).join('')}</div></div>`;
   pzEl.style.display = 'block';
   pzEl.querySelectorAll('.t').forEach(b => b.addEventListener('pointerup', e => { e.stopPropagation(); sfx('click'); const t = tiles[+b.dataset.i]; t[4](); if (pzEl.style.display === 'block' && !['go', 'map', 'ach', 'job', 'save'].includes(t[0])) openPause(); }));
@@ -3881,7 +3886,7 @@ function step(dt) {
   wheelI = 0; updCars(dt);
   if (P.car) { P.x = P.car.x; P.z = P.car.z; P.y = P.car.y; }
   updProps(dt); updRockets(dt);
-  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updPart1(dt); updFun(dt); updAction105(dt); updWorld(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
+  updPolice(dt); populate(dt); updCash(dt); updStory(dt); tickActors(dt); updLife(dt); updShells(dt); updLife2(dt); updGPS(dt); updGarage(dt); updRace(dt); updPart1(dt); updFun(dt); updAction105(dt); updWorld(dt); updZones(dt); updRegion(dt); updDrifts(dt); updFireworks(dt); updJob(dt); updPickups(dt); updStream(dt); updWeather(dt);
   if (P.inside) for (const n of P.inside.npcs) { n.anim.mode = n.cow ? 'cower' : 'idle'; animate(n, dt); }
   if (gunfireT > 0) gunfireT -= dt;
   if (hurtFlash > 0) { hurtFlash -= dt; if (hurtFlash <= 0) $('#flash').style.opacity = 0; }
@@ -3923,19 +3928,27 @@ function frame(now) {
   fpsAcc += dt; fpsN++; if (fpsAcc > 1) { FPS = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; adaptQuality(); }
 }
 // adaptive resolution: keep the game smooth on weak phones
-let curPR = renderer.getPixelRatio(), slowS = 0, fastS = 0;
+let curPR = renderer.getPixelRatio(), slowS = 0, fastS = 0, perfStep = 0;
+// v11.1: aim for a steady 60 fps. Every 2 slow seconds one cheap thing goes; resolution is the last resort.
+const PERF_LADDER = [
+  () => { if (!composer || !Q.msaa) return false; for (const rt of [composer.renderTarget1, composer.renderTarget2]) { rt.samples = 0; rt.dispose(); } Q.msaa = 0; return true; },
+  () => { if (crowdK <= .8) return false; crowdK = .8; return true; },
+  () => { if (!bloomPass || !bloomPass.enabled) return false; bloomPass.enabled = false; return true; },
+  () => { if (!Q.shadow || shadowEvery >= 3) return false; shadowEvery = 3; renderer.shadowMap.autoUpdate = false; if (sun.shadow.mapSize.x > 512) { sun.shadow.mapSize.set(512, 512); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } return true; },
+  () => { if (curPR <= 1.2) return false; curPR = Math.max(1.2, curPR - .2); setPR(); return true; },
+  () => { if (wFar <= 520) return false; wFar = 520; camera.far = 1200; camera.updateProjectionMatrix(); crowdK = .65; return true; },
+  () => { if (curPR <= 1) return false; curPR = Math.max(1, curPR - .1); setPR(); return true; },
+  () => { if (crowdK <= .5) return false; crowdK = .5; return true; },
+  () => { if (curPR <= .75) return false; curPR = Math.max(.75, curPR - .1); setPR(); return true; },
+];
 function adaptQuality() {
   if (!playing || paused || document.hidden) return;
-  if (FPS < 30) { slowS++; fastS = 0; } else if (FPS > 55) { fastS++; slowS = 0; } else { slowS = Math.max(0, slowS - 1); fastS = 0; }
-  // v10.1: cheap things go first, the resolution last (a blurry picture is the worst trade on a phone)
-  if (slowS >= 4) {
-    slowS = 0;
-    if (bloomPass && bloomPass.enabled) bloomPass.enabled = false;
-    else if (Q.shadow && shadowEvery < 3) { shadowEvery = 3; renderer.shadowMap.autoUpdate = false; if (sun.shadow.mapSize.x > 512) { sun.shadow.mapSize.set(512, 512); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } }
-    else if (curPR > 1) { curPR = Math.max(1, curPR - .15); setPR(); }
-    else if (curPR > .85) { curPR = .85; setPR(); }
-  }
-  if (fastS >= 8 && curPR < Math.min(devicePixelRatio, Q.pr)) { fastS = 0; curPR = Math.min(Q.pr, curPR + .1); setPR(); }
+  if (FPS < 54) { slowS++; fastS = 0; } else if (FPS > 59) { fastS++; slowS = 0; } else { slowS = Math.max(0, slowS - 1); fastS = 0; }
+  if (slowS >= 2) { slowS = 0; for (let i = 0; i < PERF_LADDER.length; i++) if (PERF_LADDER[i]()) { perfStep = Math.max(perfStep, i + 1); break; } }
+  if (fastS >= 6) { fastS = 0;
+    if (crowdK < .8) crowdK = Math.min(1, crowdK + .1);
+    else if (curPR < Math.min(devicePixelRatio, Q.pr) - .05) { curPR = Math.min(Q.pr, curPR + .1); setPR(); }
+    else if (crowdK < 1) crowdK = Math.min(1, crowdK + .1); }
 }
 function setPR() { renderer.setPixelRatio(curPR); if (composer) composer.setPixelRatio(curPR); resize(); }
 
@@ -6457,7 +6470,7 @@ const VHOUSES = [];
   }
 }
 // ---------- per-frame: culling, lights, water, highway traffic ----------
-let wT = 0, hwSpawnT = 0;
+let wT = 0, hwSpawnT = 0; var wFar = Q.post ? 1000 : 760;
 function aiHW(c, dt) {
   const ai = c.ai, r = ai.road, n = r.pts.length, sp = fwdSpeed(c), look = 6 + Math.abs(sp) * .55;
   const nxt = i => r.loop ? (i + n) % n : clamp(i, 0, n - 1);
@@ -6473,7 +6486,7 @@ function aiHW(c, dt) {
   c.thr = clamp((cruise - sp) * .25, -1, 1); c.brake = block < 9 || sp > cruise + 4 ? 1 : 0; if (c.brake) c.thr = 0;
 }
 function spawnHW() {
-  if (cars.filter(c => c.ai && c.ai.mode === 'hw').length >= (isMobile ? 6 : 9)) return;
+  if (cars.filter(c => c.ai && c.ai.mode === 'hw').length >= Math.round((isMobile ? 9 : 13) * crowdK)) return;
   const r = WROADS[Math.random() < .7 ? 0 : irand(1, WROADS.length - 1)], n = r.pts.length;
   for (let t = 0; t < 12; t++) { const i = irand(0, n - 1), p = r.pts[i], d = Math.hypot(p.x - P.x, p.z - P.z); if (d < 70 || d > 170 || Math.max(Math.abs(p.x), Math.abs(p.z)) < SKIRT + 20) continue;
     _v.set(p.x, p.h + 1, p.z).project(camera); if (d < 110 && _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1) continue;
@@ -6488,7 +6501,7 @@ function spawnHW() {
 let swimWarn = 0, wSafe = null;
 function updWorld(dt) {
   wT += dt; seaN.offset.x = wT * .006; seaN.offset.y = wT * .004;
-  const cx = camera.position.x, cz = camera.position.z, far = Q.post ? 1000 : 760;
+  const cx = camera.position.x, cz = camera.position.z, far = wFar;
   for (const f of forestChunks) f.im.visible = Math.hypot(f.cx - cx, f.cz - cz) < far + WCH * .7;
   if (!playing) return;
   const out = Math.max(Math.abs(P.x), Math.abs(P.z)) > HALF + 20;
@@ -6526,8 +6539,140 @@ camera.far = 1900; camera.updateProjectionMatrix();
 
 // v11: the starter cranks when Мелстрой gets into a car (CC0 recording, looneybits @ opengameart)
 { const _ec = enterCar; enterCar = function (c) { const r = _ec.apply(this, arguments); if (P.car === c) playSnd('snd/start.wav', .55); return r; }; }
+/* =================== v11.1: 3D HOUSES, MORE LIFE, 60 FPS ===================
+   Balconies (open and glazed), AC units and satellite dishes stick out of the facades, lined up with
+   the windows painted in the textures. All of it is three instanced draw calls.
+   Country NPCs: fishermen and hockey kids on the lake, villagers, a gas station attendant, hikers at the sign. */
+// window grid of the plain facades: first window centre (m), spacing (m), balcony width
+const WINGRID = { 1: [2.63, 5.33, 3.0], 3: [1.97, 4, 2.6], 5: [1.97, 4, 2.6] };
+const PANEL = [0, 2, 4, 7, 8]; // photo panel houses: only AC units and dishes
+function balconyTex(glazed) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d');
+  if (glazed) {
+    g.fillStyle = '#e9e6df'; g.fillRect(0, 0, 128, 128);
+    g.fillStyle = '#8fa9b8'; for (let i = 0; i < 4; i++) g.fillRect(6 + i * 30.5, 8, 26, 64);       // glass
+    g.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 4; i++) g.fillRect(8 + i * 30.5, 10, 6, 60);
+    g.fillStyle = '#cfcac0'; g.fillRect(0, 76, 128, 52); g.fillStyle = 'rgba(0,0,0,.08)'; for (let x = 0; x < 128; x += 8) g.fillRect(x, 78, 3, 50);
+  } else {
+    g.fillStyle = '#d9d5cc'; g.fillRect(0, 0, 128, 128); g.fillStyle = 'rgba(0,0,0,.16)'; for (let x = 0; x < 128; x += 9) g.fillRect(x, 0, 4, 128);
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, 128, 7);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+// one geometry per balcony type, outward = +z, wall at z = 0, floor at y = 0
+function balconyGeo(W, glazed) {
+  const B = new GeoBatch(), D = 1.15, t = .07;
+  B.box(-W / 2, W / 2, -.16, 0, 0, D);                                        // slab
+  const top = glazed ? 2.55 : 1.05;
+  B.boxSides(-W / 2, W / 2, 0, top, D - t, D, W, top);                        // front
+  B.boxSides(-W / 2, -W / 2 + t, 0, top, 0, D, D * 2.2, top); B.boxSides(W / 2 - t, W / 2, 0, top, 0, D, D * 2.2, top); // sides
+  if (glazed) B.top(-W / 2, W / 2, top, 0, D);                                // little roof
+  const m = B.mesh(new THREE.MeshBasicMaterial(), false); const g = m.geometry; return g;
+}
+const DETAIL = { balc: 0, glazed: 0, ac: 0, dish: 0 };
+function initHouseDetail() {
+  const cap = { low: 700, med: 2000, high: 3200 }[QUAL] || 2000;
+  const open = [], glz = [], acs = [], dishes = [];
+  const R = (a, b) => a + wHash(open.length * 7.1 + glz.length * 3.3 + acs.length, a * 13 + b) * (b - a);
+  let seed = 0; const rnd = () => wHash(seed++, 77.7);
+  for (const b of BLDS) {
+    const grid = WINGRID[b.pal], panel = PANEL.includes(b.pal); if (!grid && !panel) continue;
+    const sides = [ // [u0 corner x, z, dir x, dir z, normal x, normal z, length]
+      [b.x0, b.z1, 1, 0, 0, 1, b.x1 - b.x0], [b.x1, b.z0, -1, 0, 0, -1, b.x1 - b.x0],
+      [b.x1, b.z1, 0, -1, 1, 0, b.z1 - b.z0], [b.x0, b.z0, 0, 1, -1, 0, b.z1 - b.z0]];
+    const floors = Math.floor((b.h - 2.5) / 3.5);
+    for (const [cx, cz, dx, dz, nx, nz, L] of sides) {
+      const first = grid ? grid[0] : 2, step = grid ? grid[1] : 4;
+      for (let u = first; u < L - 1.2; u += step) {
+        if (u < 1.6) continue; const wx = cx + dx * u, wz = cz + dz * u;
+        if (doors.some(d => Math.hypot(d.x - wx - nx * .9, d.z - wz - nz * .9) < 2.2)) continue;
+        if (grid && rnd() < (b.pal === 3 || b.pal === 5 ? .42 : .34)) { // a stack of balconies up this column
+          const glazed = rnd() < .55, tint = new THREE.Color().setHSL(rnd() < .6 ? .1 : rnd(), rnd() * .25, .78 + rnd() * .18);
+          for (let k = b.shop ? 2 : 1; k <= floors; k++) { if (rnd() > .88) continue; const y = 3.5 * k - .05;
+            (glazed ? glz : open).push({ x: wx, z: wz, y, nx, nz, W: grid[2], col: rnd() < .25 ? new THREE.Color().setHSL(rnd(), .2, .8) : tint }); }
+        }
+        for (let k = b.shop ? 2 : 1; k <= floors; k++) if (rnd() < .07) acs.push({ x: wx + dz * .0 - dx * (grid ? grid[2] / 2 + .6 : 1.2), z: wz - dz * (grid ? grid[2] / 2 + .6 : 1.2), y: 3.5 * k + .3, nx, nz });
+      }
+    }
+    if (rnd() < .35) { const x = lerp(b.x0 + 2, b.x1 - 2, rnd()), z = lerp(b.z0 + 2, b.z1 - 2, rnd()); dishes.push({ x, z, y: b.h + .8, nx: rnd() - .5, nz: -1 }); }
+  }
+  const sh = (a, n) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(wHash(i, 5.5) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } a.length = Math.min(a.length, n); return a; };
+  const nG = Math.round(cap * .5); sh(glz, nG); sh(open, cap - glz.length); sh(acs, Math.round(cap * .3));
+  const M = new THREE.Matrix4(), Qn = new THREE.Quaternion(), Y = V3(0, 1, 0), one = V3(1, 1, 1);
+  const inst = (geo, mat, list, castShadow) => {
+    if (!list.length) return null; const im = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((o, i) => { Qn.setFromAxisAngle(Y, Math.atan2(o.nx, o.nz)); M.compose(V3(o.x, o.y, o.z), Qn, one); im.setMatrixAt(i, M); if (o.col) im.setColorAt(i, o.col); });
+    im.computeBoundingSphere(); im.castShadow = castShadow; im.receiveShadow = !!Q.shadow; city.add(im); return im; };
+  // balconies of two widths share a geometry per type: scale by width
+  const bal = (list, glazed) => { for (const W of [2.6, 3.0]) { const l = list.filter(o => o.W === W); inst(balconyGeo(W, glazed), new THREE.MeshLambertMaterial({ map: balconyTex(glazed) }), l, !!Q.shadow && !isMobile); } };
+  bal(open, false); bal(glz, true);
+  const acGeo = new THREE.BoxGeometry(.85, .55, .38); acGeo.translate(0, 0, .19);
+  inst(acGeo, new THREE.MeshLambertMaterial({ color: 0xe8e8e8 }), acs, false);
+  const dGeo = new THREE.CylinderGeometry(.55, .45, .08, 12); dGeo.rotateX(Math.PI / 2.6); const pole = new THREE.CylinderGeometry(.04, .04, .8, 4); pole.translate(0, -.45, 0);
+  inst(dGeo, new THREE.MeshLambertMaterial({ color: 0xd0d0d0 }), dishes, false); inst(pole, new THREE.MeshLambertMaterial({ color: 0x555555 }), dishes, false);
+  Object.assign(DETAIL, { balc: open.length, glazed: glz.length, ac: acs.length, dish: dishes.length });
+}
+// ---------- country life ----------
+const ZONES = [];
+function initZones() {
+  const L = LAKE, ice = (r) => { const a = rand(0, 6.28), d = rand(0, r); return [L.x + Math.cos(a) * d, L.z + Math.sin(a) * d]; };
+  ZONES.push({ name: 'fish', x: L.x, z: L.z, n: 5, at: () => ice(LAKE.r * .8), look: { hat: 'ushanka', coat: true, shirt: 0x4e5b31 } });
+  ZONES.push({ name: 'hockey', x: L.x - 40, z: L.z + 20, n: 6, at: () => [L.x - 40 + rand(-12, 12), L.z + 20 + rand(-7, 7)], look: { kid: true, hat: 'beanie' } });
+  ZONES.push({ name: 'village', x: VILLAGE.x, z: VILLAGE.z, n: 7, at: () => { const r = WROADS.find(r => r.name === 'Мелстроевка'), p = r.pts[irand(Math.floor(r.pts.length * .55), r.pts.length - 1)]; return [p.x + rand(-4, 4), p.z + rand(-4, 4)]; }, look: { hat: pick(['ushanka', 'none']), coat: true } });
+  ZONES.push({ name: 'gas', x: GAS.x, z: GAS.z, n: 2, at: () => [GAS.x + rand(-5, 5), GAS.z + rand(-2, 2)], look: { shirt: 0xd32f2f, cap: 0xd32f2f } });
+  ZONES.push({ name: 'hike', x: 0, z: -800, n: 4, at: () => [rand(-90, 90), -790 + rand(-6, 6)], look: { backpack: 0x5d4037, hat: 'beanie' } });
+  ZONES.push({ name: 'beach', x: -250, z: coastZ(-250) - 40, n: 4, at: () => [-250 + rand(-60, 60), coastZ(-250) - rand(30, 55)], look: { coat: true } });
+}
+const ZLINES = {
+  fish: ['Клюёт!', 'Тише, рыбу распугаешь', 'Третий час сижу…', 'Окунь! Не, коряга'],
+  hockey: ['ПАС! ПАС!', 'ГООООЛ!', 'Мелстрой, вставай на ворота!', 'Офсайд!'],
+  village: ['Городские понаехали…', 'Мелстрой, а ты к нам надолго?', 'Корову не видел?', 'Дрова сами себя не наколют'],
+  gas: ['Девяносто пятый? Полный бак?', 'Шаурма вчерашняя, но вкусная', 'Карта или наличные?'],
+  hike: ['Сфоткай меня с буквами!', 'Вот это вид…', 'Еле залез', 'Тут лучший закат'],
+  beach: ['Холодно, но красиво', 'Кто в январе на пляж ходит?', 'Моржи вон купаются'],
+};
+let zoneT = 0;
+function updZones(dt) {
+  if ((zoneT -= dt) > 0 || P.inside || CS.on) return; zoneT = 1;
+  for (const z of ZONES) {
+    if (Math.hypot(z.x - P.x, z.z - P.z) > 170) continue;
+    const have = chars.filter(c => c.zone === z && !c.dead).length;
+    if (have < Math.round(z.n * crowdK)) { const [x, zz] = z.at(); if (Math.hypot(x - P.x, zz - P.z) < 25) continue;
+      const c = spawnChar('ped', x, zz, { noRole: true, ...z.look, look: { ...z.look } }); c.zone = z; c.role = 'zone'; c.zp = [x, zz]; c.zT = rand(1, 6); c.walkSp = z.name === 'hockey' ? 3.2 : 1.2; }
+  }
+}
+function zoneThink(c, dt, dP) {
+  const z = c.zone, nm = z.name; c.zT -= dt;
+  if (dP < 6 && !c.zSaid && Math.random() < dt * .7) { c.zSaid = true; bubble(c, pick(ZLINES[nm]), 2.2); }
+  if (nm === 'fish') { if (c.zT < 0) { c.zT = rand(8, 20); if (dP < 20 && Math.random() < .4) bubble(c, pick(ZLINES.fish), 2); } c.yaw = Math.atan2(LAKE.x - c.x, LAKE.z - c.z) + 1; return 'sit'; }
+  if (nm === 'gas') return c.zT % 9 < 3 ? 'smoke' : 'idle';
+  if (nm === 'hike') return c.zT % 8 < 4 ? 'film' : 'idle';
+  // wanderers: hockey kids chase each other, villagers and beach walkers stroll
+  if (c.zT < 0) { const [x, zz] = z.at(); c.zp = [x, zz]; c.zT = nm === 'hockey' ? rand(1, 3) : rand(6, 16); }
+  const dx = c.zp[0] - c.x, dz = c.zp[1] - c.z; if (Math.hypot(dx, dz) > .8) { moveChar(c, dx, dz, c.walkSp, dt); return 'idle'; }
+  if (nm === 'hockey') return Math.random() < .5 ? 'cheer' : 'idle';
+  return c.zT % 5 < 2 ? 'talk' : 'idle';
+}
+{ const _rt = roleThink; roleThink = function (c, dt, dP) { return c.zone ? zoneThink(c, dt, dP) : _rt(c, dt, dP); }; }
+// ---------- crowd density follows the frame rate ----------
+var crowdK = 1;
+// ---------- GTA-style region titles ----------
+let regT = 0, regName = '';
+function regionAt(x, z) {
+  if (Math.max(Math.abs(x), Math.abs(z)) < SKIRT) return 'Кривозаводск';
+  if (lakeD(x, z) < 1.5) return 'Озеро Ледяное';
+  if (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < 210) return 'Мелстроевка';
+  if (Math.hypot(x - GAS.x, z - GAS.z) < 60) return 'АЗС «МЕЛ-ОЙЛ»';
+  if (z > coastZ(x) - 150) return 'Пляж «Морозный»';
+  if (z < -640) return 'Гора Мелстрой';
+  return 'Пригород';
+}
+function updRegion(dt) {
+  if ((regT -= dt) > 0 || P.inside || CS.on || !playing) return; regT = 1;
+  const r = regionAt(P.x, P.z); if (r !== regName) { if (regName) areaTitle(r); regName = r; }
+}
 /* =================== START =================== */
-storyPOI(); initDoorMarkers(); initRoadStuff(); initProps(); initLampPools(); initPickups(); initWinter(); initBirds(); initLife2(); initGarage(); initEvents(); initRace(); initBusStops(); initCityStuff(); initCritters(); initCitySigns(); initRoundabouts(); initGifts(); initJobs();
+storyPOI(); initDoorMarkers(); initRoadStuff(); initProps(); initLampPools(); initPickups(); initWinter(); initBirds(); initLife2(); initGarage(); initEvents(); initRace(); initBusStops(); initCityStuff(); initCritters(); initCitySigns(); initRoundabouts(); initGifts(); initHouseDetail(); initZones(); initJobs();
 upgradeMats(city);
 buildPlayerModel();
 function enterInteriorNow(d) { const I = interiors[d.id] || buildInterior(d); P.inside = I; P.x = I.X; P.z = I.Z + 2; P.yaw = Math.PI; camYaw = Math.PI; setIndoor(true); }
@@ -6570,4 +6715,4 @@ $('#tSet').onclick = () => titleSettings();
   let ti = 0; const tipEl = $('#tTip'); setInterval(() => { if ($('#title').style.display === 'none') return; ti = (ti + 1) % TIPS.length; tipEl.textContent = TIPS[ti]; }, 4500);
   $('#tSave').textContent = S.story > 0 ? `Сохранение: миссия ${Math.min(S.story + 1, MISSIONS.length)}/${MISSIONS.length} · ₽ ${fmt(S.money)}` : 'Новая игра'; }
 $('#reset').onclick = () => { if (confirm('Стереть сохранение и начать заново?')) { localStorage.removeItem('gm2save'); location.reload(); } };
-window.__gm = { TERRAIN: () => TERRAIN, WROADS, worldY, HWLAMPS, forestChunks, GAS, LAKE, VILLAGE, aiHW, spawnHW, gpMesh, addRobSpots, buildInterior, interiors, setIndoor, get rob() { return rob; }, CHASES, JOBS, EV2: { evCarChase }, hitDog, dogs, openWheel, woundReact, GIFTS, nearFan, doSelfie, chCur, getFan: () => fan, setFanT: v => { fanT = v; }, lgPts, renderer, BILLBOARDS, ROUNDS, police, openShop, ramps, camBlocked, setCamYaw: v => { camYaw = v; }, SHOPFAC, citySigns, skyline, doorAnim: () => doorAnim, critters, STOPS, mini, startMinibus, ACHS, offerBribe, scene, RACE, startRace, nearRaceStart, garageMenu, setNeon, ROADWORK, job2, startCourier, startJanitor, hitPanels, dent, EV: { evCrash, evFight, evCopChase, evBabki, evDrunkSanta, evWrongArrest, evCopCrash }, SCENES, get amb() { return amb; }, cycleWeapon, GPS, openBigMap, closeBigMap, GARAGE, makeCar, groundY, unflipCar, startTumble, get camera() { return camera; }, P, S, cars, chars, props, doors, POI, TOD, step, renderFrame, enterCar, exitCar, enterInterior, leaveInterior, spawnChar, spawnTraffic, addWanted, input, explosion, knockPlayer, humans, get FPS() { return FPS; }, get mission() { return RT.run; }, runMission, CS, RT, MISSIONS, get kidHits() { return kidHits; }, set kidHits(v) { kidHits = v; }, get heli() { return heli; }, setCam(y, p) { camYaw = y; camPitch = p; }, render() { for (let i = 0; i < 40; i++) updCamera(.05); renderFrame(0); }, get playing() { return playing; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; } };
+window.__gm = { perfSim: (f) => { FPS = f; adaptQuality(); return [perfStep, curPR.toFixed(2), crowdK, !!(bloomPass && bloomPass.enabled), shadowEvery, wFar]; }, BLDS, DETAIL, ZONES, get crowdK() { return crowdK; }, adaptQuality, TERRAIN: () => TERRAIN, WROADS, worldY, HWLAMPS, forestChunks, GAS, LAKE, VILLAGE, aiHW, spawnHW, gpMesh, addRobSpots, buildInterior, interiors, setIndoor, get rob() { return rob; }, CHASES, JOBS, EV2: { evCarChase }, hitDog, dogs, openWheel, woundReact, GIFTS, nearFan, doSelfie, chCur, getFan: () => fan, setFanT: v => { fanT = v; }, lgPts, renderer, BILLBOARDS, ROUNDS, police, openShop, ramps, camBlocked, setCamYaw: v => { camYaw = v; }, SHOPFAC, citySigns, skyline, doorAnim: () => doorAnim, critters, STOPS, mini, startMinibus, ACHS, offerBribe, scene, RACE, startRace, nearRaceStart, garageMenu, setNeon, ROADWORK, job2, startCourier, startJanitor, hitPanels, dent, EV: { evCrash, evFight, evCopChase, evBabki, evDrunkSanta, evWrongArrest, evCopCrash }, SCENES, get amb() { return amb; }, cycleWeapon, GPS, openBigMap, closeBigMap, GARAGE, makeCar, groundY, unflipCar, startTumble, get camera() { return camera; }, P, S, cars, chars, props, doors, POI, TOD, step, renderFrame, enterCar, exitCar, enterInterior, leaveInterior, spawnChar, spawnTraffic, addWanted, input, explosion, knockPlayer, humans, get FPS() { return FPS; }, get mission() { return RT.run; }, runMission, CS, RT, MISSIONS, get kidHits() { return kidHits; }, set kidHits(v) { kidHits = v; }, get heli() { return heli; }, setCam(y, p) { camYaw = y; camPitch = p; }, render() { for (let i = 0; i < 40; i++) updCamera(.05); renderFrame(0); }, get playing() { return playing; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; } };

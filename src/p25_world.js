@@ -269,7 +269,7 @@ const VHOUSES = [];
   }
 }
 // ---------- per-frame: culling, lights, water, highway traffic ----------
-let wT = 0, hwSpawnT = 0;
+let wT = 0, hwSpawnT = 0; var wFar = Q.post ? 1000 : 760;
 function aiHW(c, dt) {
   const ai = c.ai, r = ai.road, n = r.pts.length, sp = fwdSpeed(c), look = 6 + Math.abs(sp) * .55;
   const nxt = i => r.loop ? (i + n) % n : clamp(i, 0, n - 1);
@@ -285,7 +285,7 @@ function aiHW(c, dt) {
   c.thr = clamp((cruise - sp) * .25, -1, 1); c.brake = block < 9 || sp > cruise + 4 ? 1 : 0; if (c.brake) c.thr = 0;
 }
 function spawnHW() {
-  if (cars.filter(c => c.ai && c.ai.mode === 'hw').length >= (isMobile ? 6 : 9)) return;
+  if (cars.filter(c => c.ai && c.ai.mode === 'hw').length >= Math.round((isMobile ? 9 : 13) * crowdK)) return;
   const r = WROADS[Math.random() < .7 ? 0 : irand(1, WROADS.length - 1)], n = r.pts.length;
   for (let t = 0; t < 12; t++) { const i = irand(0, n - 1), p = r.pts[i], d = Math.hypot(p.x - P.x, p.z - P.z); if (d < 70 || d > 170 || Math.max(Math.abs(p.x), Math.abs(p.z)) < SKIRT + 20) continue;
     _v.set(p.x, p.h + 1, p.z).project(camera); if (d < 110 && _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1) continue;
@@ -300,7 +300,7 @@ function spawnHW() {
 let swimWarn = 0, wSafe = null;
 function updWorld(dt) {
   wT += dt; seaN.offset.x = wT * .006; seaN.offset.y = wT * .004;
-  const cx = camera.position.x, cz = camera.position.z, far = Q.post ? 1000 : 760;
+  const cx = camera.position.x, cz = camera.position.z, far = wFar;
   for (const f of forestChunks) f.im.visible = Math.hypot(f.cx - cx, f.cz - cz) < far + WCH * .7;
   if (!playing) return;
   const out = Math.max(Math.abs(P.x), Math.abs(P.z)) > HALF + 20;

@@ -70,7 +70,7 @@ function footprints(h, x, z, yaw, speed, big = 1) {
 }
 
 /* =================== SNOWFALL (GPU) =================== */
-const SF_N = { low: 500, med: 1400, high: 2600 }[QUAL] || 1200;
+const SF_N = { low: 500, med: 1400, high: 2600, max: 3600 }[QUAL] || 1200;
 const sfGeo = new THREE.BufferGeometry(); { const seed = new Float32Array(SF_N * 4); for (let i = 0; i < seed.length; i++) seed[i] = Math.random(); sfGeo.setAttribute('seed', new THREE.BufferAttribute(seed, 4)); sfGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SF_N * 3), 3)); }
 const flakeTex = canvasTex(32, 32, (g) => { const r = g.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.4, 'rgba(255,255,255,.7)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 32, 32); }, false);
 const sfMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: SH.time, uCam: { value: V3() }, uInt: { value: 1 }, uMap: { value: flakeTex }, uScale: { value: 400 }, uWind: { value: new THREE.Vector2(1.2, .4) } },

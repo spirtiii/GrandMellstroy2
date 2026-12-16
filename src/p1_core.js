@@ -27,6 +27,7 @@ const QT = {
   low: { pr: 1, shadow: 0, rain: 250, tex: 256, pbr: false, post: false, msaa: 0, env: 0, grass: 0, phys: false },
   med: { pr: 1.25, shadow: 1024, rain: 500, tex: 512, pbr: true, post: true, msaa: 2, env: 128, grass: 7000, phys: false },
   high: { pr: 1.75, shadow: 2048, rain: 900, tex: 512, pbr: true, post: true, msaa: 4, env: 256, grass: 16000, phys: true },
+  max: { pr: 2.25, shadow: 4096, rain: 1400, tex: 1024, pbr: true, post: true, msaa: 4, env: 512, grass: 24000, phys: true },
 };
 if (!QT[QUAL]) QUAL = 'med';
 const Q = QT[QUAL];
@@ -111,7 +112,7 @@ function groundAO(m, strength = .45, h = 3.2) {
   return m;
 }
 /* ---------- winter: dynamic snow map (GPU render target, R = snow depth 0..1) ---------- */
-const SNOW = { ext: 340, res: { low: 512, med: 1024, high: 2048 }[QUAL] || 1024 };
+const SNOW = { ext: 340, res: { low: 512, med: 1024, high: 2048, max: 2048 }[QUAL] || 1024 };
 SNOW.rt = new THREE.WebGLRenderTarget(SNOW.res, SNOW.res, { depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
 SNOW.u = { uSnowMap: { value: SNOW.rt.texture }, uSnowExt: { value: SNOW.ext }, uSnowTop: { value: 1 } };
 const SNOW_GLSL = `

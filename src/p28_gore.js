@@ -88,6 +88,7 @@ function sawSound(v = .6) { if (!AC) return; const t = AC.currentTime, o = AC.cr
 function indoorCombat(dt) {
   const I = P.inside; if (!I || P.dead) return; const W = WEAPONS[S.cur];
   for (const n of I.npcs) { if (n.ihp === undefined) n.ihp = 60; }
+  P.fireCd -= dt; if (input.fire && S.cur !== 'fist') P.aimT = Math.max(P.aimT, .6);
   if (!input.fire || P.fireCd > 0) return;
   if (W.throw) { toast('Только не в помещении!', 'bad', 1000); P.fireCd = 1; return; }
   if (!W.melee && (S.ammo[S.cur] || 0) <= 0) { toast('Нет патронов', 'bad', 1000); P.fireCd = .5; return; }
@@ -166,7 +167,7 @@ function robAction() {
 }; }
 // ---------- the stream challenge bar is gone ----------
 updChallenges = function () { chEl.style.display = 'none'; };
-function updV113(dt) { updLifeV12(dt); updProperty(dt); updHoldups(dt); if (langBtn.style.display !== "none") langBtn.style.display = "none"; updGore(dt); updIndoorBodies(dt); updRobOutside(dt); if (P.inside) indoorCombat(dt); }
+function updV113(dt) { updCity2(dt); updLifeV12(dt); updProperty(dt); updHoldups(dt); if (langBtn.style.display !== "none") langBtn.style.display = "none"; updGore(dt); updIndoorBodies(dt); updRobOutside(dt); if (P.inside) indoorCombat(dt); }
 // language button on the title screen (also in the pause menu → Language)
 const langBtn = (() => { const b = document.createElement('button'); b.style.cssText = 'position:fixed;right:12px;top:calc(env(safe-area-inset-top) + 12px);z-index:80;background:rgba(10,14,24,.7);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:8px 12px;font:700 14px Rubik,sans-serif';
   b.textContent = '🌐 ' + LANG.toUpperCase(); b.onclick = () => { const o = Object.keys(LANGS); setLang(o[(o.indexOf(LANG) + 1) % o.length]); }; document.body.appendChild(b); return b; })();

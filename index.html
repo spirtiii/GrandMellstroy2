@@ -20,7 +20,7 @@
 <link rel="icon" href="icon-192.png">
 <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
 <link rel="modulepreload" href="three.module.min.js">
-<link rel="modulepreload" href="game.js?v=22">
+<link rel="modulepreload" href="game.js?v=23">
 <style>
 @font-face{font-family:Rubik;font-weight:700;src:url(rubik-cyrillic-700-normal.woff2) format('woff2');unicode-range:U+0400-04FF;font-display:swap}
 @font-face{font-family:Rubik;font-weight:700;src:url(rubik-latin-700-normal.woff2) format('woff2');font-display:swap}
@@ -29,6 +29,7 @@
 :root{--glass:rgba(12,18,32,.55);--glass2:rgba(255,255,255,.08);--line:rgba(255,255,255,.16);--acc:#ffd54a;--acc2:#7cf7ff;--red:#ff4d5e;--green:#6dff9a;--sl:env(safe-area-inset-left);--sr:env(safe-area-inset-right);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
 html,body{touch-action:none;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+#menu,#menu *,#phone .phs,#phone .phs *,#pz,#pz *,#ach,#ach *{touch-action:pan-y!important}#menu{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 html,body{margin:0;height:100%;overflow:hidden;background:#0b1020;font-family:Rubik,system-ui,sans-serif;font-weight:700;color:#fff}
 canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .glass{background:var(--glass);backdrop-filter:blur(10px) saturate(1.3);-webkit-backdrop-filter:blur(10px) saturate(1.3);border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.35)}
@@ -278,7 +279,7 @@ body.pc.playing.unlocked #lockHint{display:block}body.pc.cine #lockHint{display:
 <div id="pz"></div>
 <div class="scr" id="dead"><h1>ПОТРАЧЕНО</h1><p id="deadTxt"></p></div>
 <div class="scr" id="credits"><div class="roll"><h1>GRAND OF MELSTROY 2</h1>Зимнее обновление<br><br><b>Мелстрой</b> — ты<br><b>Бабушка Зина</b> — лучшая бабушка Кривозаводска<br><b>Ашот</b> — шаурма с душой<br><b>Дед Мороз Валера</b> — самый настоящий<br><b>Маша и дети «Солнышка»</b> — снайперы снежками<br><b>Капитан Петров</b> — не наглей<br><b>Продюсер Саня</b> — это был контент<br><br>Спасибо, что играешь!<br>Чат, донаты, Кривозаводск — с Новым годом! 🎆<br><br><br>Нажми, чтобы продолжить</div></div>
-<script type="module" src="game.js?v=22"></script>
+<script type="module" src="game.js?v=23"></script>
 <script>if('serviceWorker' in navigator && location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>

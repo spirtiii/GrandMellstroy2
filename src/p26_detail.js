@@ -30,7 +30,7 @@ function balconyGeo(W, glazed) {
 }
 const DETAIL = { balc: 0, glazed: 0, ac: 0, dish: 0 };
 function initHouseDetail() {
-  const cap = { low: 700, med: 2000, high: 3200 }[QUAL] || 2000;
+  const cap = { low: 700, med: 2000, high: 3200, max: 4200 }[QUAL] || 2000;
   const open = [], glz = [], acs = [], dishes = [];
   const R = (a, b) => a + wHash(open.length * 7.1 + glz.length * 3.3 + acs.length, a * 13 + b) * (b - a);
   let seed = 0; const rnd = () => wHash(seed++, 77.7);

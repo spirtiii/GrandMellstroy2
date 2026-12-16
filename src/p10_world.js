@@ -333,7 +333,7 @@ function openPause() {
   pzEl.innerHTML = `<div class="pw"><div class="ph"><h3>ПАУЗА</h3>
     <div class="mis"><i>${done ? 'Сюжет пройден' : `Миссия ${S.story + 1} из ${MISSIONS.length}`}</i>${done ? 'С Новым годом, Кривозаводск! 🎆' : m.t}<div class="bar"><u style="width:${Math.round(S.story / MISSIONS.length * 100)}%"></u></div></div>
     <div class="stat"><div class="st"><i>Деньги</i><b>₽ ${fmt(S.money)}</b></div><div class="st"><i>Подписчики</i><b>👥 ${fmt(S.subs)}</b></div><div class="st"><i>Здоровье</i><b>❤ ${Math.round(S.hp)}</b></div><div class="st"><i>Розыск</i><b>${'★'.repeat(S.wanted) || '—'}</b></div></div>
-    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v11.3</div></div>
+    <div style="color:#fff6;font:600 11px Rubik;margin-top:8px">Grand of Melstroy 2 · v11.4</div></div>
     <div class="tiles">${tiles.map(([k, ic, name, sub], i) => `<button class="t ${k === 'go' ? 'go' : ''}" data-i="${i}"><em>${ic}</em><span>${name}${sub && k !== 'go' ? `<br><small>${sub}</small>` : ''}</span></button>`).join('')}</div></div>`;
   pzEl.style.display = 'block';
   pzEl.querySelectorAll('.t').forEach(b => b.addEventListener('pointerup', e => { e.stopPropagation(); sfx('click'); const t = tiles[+b.dataset.i]; t[4](); if (pzEl.style.display === 'block' && !['go', 'map', 'ach', 'job', 'save'].includes(t[0])) openPause(); }));

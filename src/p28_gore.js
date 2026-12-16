@@ -166,7 +166,7 @@ function robAction() {
 }; }
 // ---------- the stream challenge bar is gone ----------
 updChallenges = function () { chEl.style.display = 'none'; };
-function updV113(dt) { if (langBtn.style.display !== "none") langBtn.style.display = "none"; updGore(dt); updIndoorBodies(dt); updRobOutside(dt); if (P.inside) indoorCombat(dt); }
+function updV113(dt) { updHoldups(dt); if (langBtn.style.display !== "none") langBtn.style.display = "none"; updGore(dt); updIndoorBodies(dt); updRobOutside(dt); if (P.inside) indoorCombat(dt); }
 // language button on the title screen (also in the pause menu → Language)
 const langBtn = (() => { const b = document.createElement('button'); b.style.cssText = 'position:fixed;right:12px;top:calc(env(safe-area-inset-top) + 12px);z-index:80;background:rgba(10,14,24,.7);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:8px 12px;font:700 14px Rubik,sans-serif';
   b.textContent = '🌐 ' + LANG.toUpperCase(); b.onclick = () => { const o = Object.keys(LANGS); setLang(o[(o.indexOf(LANG) + 1) % o.length]); }; document.body.appendChild(b); return b; })();

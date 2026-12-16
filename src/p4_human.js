@@ -256,6 +256,8 @@ function animate(h, dt) {
   else if (mode === 'busk') { B.shL.rotation.x = -.9; B.shL.rotation.z = -.35; B.elL.rotation.x = -1.2; B.elL.rotation.y = .4; B.shR.rotation.x = -.6; B.elR.rotation.x = -1.1 + Math.sin(et * 11) * .25; B.head.rotation.z = Math.sin(et * 2) * .12; B.hips.position.y += Math.abs(Math.sin(et * 4)) * .015; }
   else if (mode === 'film') { B.shR.rotation.x = B.shL.rotation.x = -1.35; B.elR.rotation.x = B.elL.rotation.x = -.6; B.shR.rotation.z = -.25; B.shL.rotation.z = .25; }
   else if (mode === 'cuffed') { B.shL.rotation.x = B.shR.rotation.x = .5; B.shL.rotation.z = .35; B.shR.rotation.z = -.35; B.elL.rotation.x = B.elR.rotation.x = -.4; B.head.rotation.x = .3; }
+  else if (mode === 'handsup') { const tr = Math.sin(a.t * 23) * .05; B.shR.rotation.x = -2.75 + tr; B.shL.rotation.x = -2.75 - tr; B.shR.rotation.z = -.35; B.shL.rotation.z = .35; B.elR.rotation.x = -.55; B.elL.rotation.x = -.55; B.head.rotation.x = .15; }
+  else if (mode === 'reach') { const k = Math.sin(a.t * 7); B.spine.rotation.x = .42; B.shR.rotation.x = -1.05 + k * .35; B.shL.rotation.x = -1.05 - k * .35; B.elR.rotation.x = -.5 - k * .2; B.elL.rotation.x = -.5 + k * .2; B.head.rotation.x = .3; }
   else if (mode === 'throw') { const k = clamp(a.throwT / .45, 0, 1); B.shR.rotation.x = lerp(-1.8, -2.9, k); B.elR.rotation.x = lerp(-.1, -1.4, k); B.spine.rotation.y = lerp(.4, -.4, k); }
   // v10.5: hand pressed to the wound (torso / leg / arm / head), bent over in pain
   if (h.wound && mode !== 'crawl' && mode !== 'lie' && mode !== 'sit' && !(a.aim > 0)) {

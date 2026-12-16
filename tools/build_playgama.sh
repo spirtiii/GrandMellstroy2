@@ -29,6 +29,7 @@ window.PG_BUILD = true; window.PG_DEVICE = bridge.device.type;
 await import('./game.js');
 </script>'''
 s=re.sub(r'<script type="module" src="game\.js[^"]*"></script>',lambda m: loader,s)
+s=s.replace('<kbd>Esc</kbd>','<kbd>P</kbd>')
 s=re.sub(r'<title>.*?</title>','<title>Grand of Melstroy 2</title>',s)
 open(D+'/index.html','w').write(s)
 P

@@ -84,7 +84,7 @@ WH = new Float32Array(WN * WN);
   for (let j = 0; j < WN; j++) for (let i = 0; i < WN; i++) { const k = j * WN + i, x = i * WS - WE, z = j * WS - WE; WH[k] = lerp(rawTerrain(x, z), RH[k], WRW[k]); }
 }
 function worldY(x, z) {
-  if (!WH) return .22; if (Math.max(Math.abs(x), Math.abs(z)) < SKIRT) return .22;
+  if (!WH) return .22; const mm = Math.max(Math.abs(x), Math.abs(z)); if (mm < SKIRT) return .22; if (mm > WE + 200) return 0; // interiors live at x,z ≈ 3000
   const fx = clamp((x + WE) / WS, 0, WN - 1.001), fz = clamp((z + WE) / WS, 0, WN - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * WN + i;
   const h = (WH[k] * (1 - u) + WH[k + 1] * u) * (1 - v) + (WH[k + WN] * (1 - u) + WH[k + WN + 1] * u) * v;
   return lakeD(x, z) < 1 ? Math.max(h, WL + .02) : h;

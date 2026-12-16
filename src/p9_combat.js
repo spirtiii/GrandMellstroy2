@@ -66,9 +66,9 @@ function playerCombat(dt) {
   const tgt = curTarget;
   const yaw = tgt ? Math.atan2(tgt.x - P.x, tgt.z - P.z) : camYaw; if (!inCar) P.yaw = yaw;
   if (W.melee) {
-    P.h.anim.punch = .28; P.h.anim.punchSide = !P.h.anim.punchSide; sfx(S.cur === 'bat' ? 'bat' : S.cur === 'knife' ? 'slash' : 'punch', .6);
+    P.h.anim.punch = .28; P.h.anim.punchSide = !P.h.anim.punchSide; if (S.cur === 'saw') sawSound(); else sfx(S.cur === 'bat' ? 'bat' : S.cur === 'knife' ? 'slash' : 'punch', .6);
     setTimeout(() => {
-      for (const c of chars) { if (c.dead) continue; const dx = c.x - P.x, dz = c.z - P.z, d = Math.hypot(dx, dz); if (d < W.range && Math.abs(angDiff(P.yaw, Math.atan2(dx, dz))) < 1) { hurtChar(c, W.dmg, S.cur === 'knife' ? 'knife' : S.cur === 'bat' ? 'bat' : 'punch', P.x, P.z); if (S.cur === 'bat' && c.hp > 0 && Math.random() < .5) { startRagdoll(c.h, dx / d * 5, 3, dz / d * 5, 2); c.downT = 2.2; } break; } }
+      for (const c of chars) { if (c.dead && !(c.h.rd && c.deadT < 40)) continue; const cp = c.dead ? c.h.rd.pts[3].p : c, dx = cp.x - P.x, dz = cp.z - P.z, d = Math.hypot(dx, dz) || .1; if (d < W.range && Math.abs(angDiff(P.yaw, Math.atan2(dx, dz))) < 1) { hurtChar(c, W.dmg, S.cur === 'saw' ? 'saw' : S.cur === 'knife' ? 'knife' : S.cur === 'bat' ? 'bat' : 'punch', P.x, P.z, dx / d * 2, .5, dz / d * 2); if (S.cur === 'bat' && c.hp > 0 && Math.random() < .5) { startRagdoll(c.h, dx / d * 5, 3, dz / d * 5, 2); c.downT = 2.2; } break; } }
       for (const p of propsNear(P.x, P.z, 2.5)) { const d = Math.hypot(p.x - P.x, p.z - P.z); if (d < 1.8 && p.T.mass < 50) kickProp(p, Math.sin(P.yaw) * 7, 3, Math.cos(P.yaw) * 7); }
       hitCritter(P.x + Math.sin(P.yaw), P.z + Math.cos(P.yaw), 1.3, S.cur === 'bat' ? 30 : 12);
     }, 120);
@@ -114,7 +114,7 @@ function playerCombat(dt) {
       const a = yaw + (n > 1 ? rand(-.14, .14) : rand(-.01, .01)); const sx = Math.sin(a), sz = Math.cos(a);
       const hit = rayBoxes(P.x, P.z, sx, sz, W.range, 1.5);
       const dmax = hit ? hit.d : W.range; let hc = null, hd = dmax;
-      for (const c of chars) { if (c.dead) continue; const rx = c.x - P.x, rz = c.z - P.z, f = rx * sx + rz * sz; if (f < .5 || f > hd) continue; if (Math.abs(rx * sz - rz * sx) < .5) { hc = c; hd = f; } }
+      for (const c of chars) { if (c.dead && !(c.h.rd && c.deadT < 40)) continue; const cp = c.dead ? c.h.rd.pts[3].p : c, rx = cp.x - P.x, rz = cp.z - P.z, f = rx * sx + rz * sz; if (f < .5 || f > hd) continue; if (Math.abs(rx * sz - rz * sx) < (c.dead ? .7 : .5) && (!c.dead || f < 30)) { hc = c; hd = f; } }
       if (hc) { hurtChar(hc, W.dmg, n > 1 ? 'shotgun' : 'gun', P.x, P.z, sx * 3, 1, sz * 3); tracer(mz, V3(hc.x, hc.y + 1.3, hc.z)); continue; }
       { let dd = null, df = hd; for (const dg of dogs) { if (dg.dead) continue; const rx = dg.x - P.x, rz = dg.z - P.z, f = rx * sx + rz * sz; if (f < .5 || f > df) continue; if (Math.abs(rx * sz - rz * sx) < .45) { dd = dg; df = f; } } if (dd) { hitDog(dd.x, dd.z, .3, W.dmg); tracer(mz, V3(dd.x, .5, dd.z)); continue; } }
       const ey = clamp(by - Math.sin(camPitch - .26) * dmax * .6, .05, 30);

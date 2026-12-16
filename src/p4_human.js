@@ -144,6 +144,7 @@ function makeHuman(o = {}) {
   wp('rpg', 1, 'gR1', 'spine', [.14, .14, 1.15], [.2, .5, .12], OL); wp('rpg', 1, 'gR2', 'spine', [.2, .2, .32], [.2, .5, .78], OL); wp('rpg', 1, 'gR3', 'spine', [.05, .16, .05], [.2, .37, .25], 0x222222);
   wp('rpg', 0, 'gR4', 'spine', [.13, 1.05, .13], [.02, .35, -.22], OL, [0, 0, -.6]); wp('rpg', 0, 'gR5', 'spine', [.19, .28, .19], [-.25, .72, -.22], OL, [0, 0, -.6]);
   wp('bat', 1, 'gB1', 'elR', [.06, .78, .06], [0, -.68, 0], 0xa1887f); wp('bat', 1, 'gB2', 'elR', [.085, .3, .085], [0, -.95, 0], 0x8d6e63);
+  wp('saw', 1, 'gS1', 'elR', [.13, .2, .32], [0, -.42, .08], 0xff6f00); wp('saw', 1, 'gS2', 'elR', [.03, .1, .75], [0, -.42, .58], 0xb0bec5); wp('saw', 0, 'gS3', 'spine', [.13, .2, .5], [0, .3, -.22], 0xff6f00);
   wp('bat', 0, 'gB3', 'spine', [.07, .85, .07], [0, .3, -.19], 0x8d6e63, [0, 0, -.85]);
   wp('knife', 1, 'gK1', 'elR', [.025, .2, .05], [0, -.5, .05], 0xcfd8dc); wp('knife', 1, 'gK2', 'elR', [.035, .1, .045], [0, -.38, .03], 0x3e2723);
   wp('revolver', 1, 'gV1', 'elR', [.05, .28, .07], [0, -.46, .05], 0x5f6368); wp('revolver', 1, 'gV2', 'elR', [.08, .08, .08], [0, -.36, .03], 0x3c4043); wp('revolver', 1, 'gV3', 'elR', [.045, .08, .13], [0, -.32, -.04], 0x6d4c41);
@@ -384,6 +385,7 @@ function renderHumans() {
         if (pt.name.startsWith('st')) continue;
         segMatrix(_hm, pts[sg[0]].p, pts[sg[1]].p, _side, pt.size, sg[2]);
         if (pt.name === 'pelvis') _hm.setPosition(_vA.addVectors(pts[10].p, pts[13].p).multiplyScalar(.5).lerp(pts[3].p, .5));
+        if (h.lost && h.lost[limbOf(pt)]) { const L = limbOf(pt); (h.stump || (h.stump = {}))[L] = (h.stump[L] || new THREE.Vector3()).setFromMatrixPosition(_hm); continue; }
         if (pt.head) { if (hi < HEAD_CAP) { headMesh.setMatrixAt(hi, _hm); headMesh.setColorAt(hi, pt.c); aFaceArr[hi] = pt.tile; hi++; } }
         else if (bi < BODY_CAP) { bodyMesh.setMatrixAt(bi, _hm); bodyMesh.setColorAt(bi, pt.c); aTileArr[bi] = pt.tile; bi++; }
       }
@@ -395,6 +397,7 @@ function renderHumans() {
     for (const pt of h.parts) {
       if (pt.w && (pt.w !== h.wpn || !!pt.wHand !== h.wDrawn)) continue; if (pt.name === 'phone' && !h.phoneOn) continue; if (pt.name === 'sbag' && !h.bagOn) continue; if (pt.name === 'cig' && !h.cigOn) continue;
       _hm.multiplyMatrices(pt.b.matrixWorld, pt.m);
+      if (h.lost && h.lost[limbOf(pt)]) { const L = limbOf(pt); (h.stump || (h.stump = {}))[L] = (h.stump[L] || new THREE.Vector3()).setFromMatrixPosition(_hm); continue; }
       if (pt.head) { if (hi < HEAD_CAP) { headMesh.setMatrixAt(hi, _hm); headMesh.setColorAt(hi, pt.c); aFaceArr[hi] = pt.tile; hi++; } }
       else if (bi < BODY_CAP) { bodyMesh.setMatrixAt(bi, _hm); bodyMesh.setColorAt(bi, pt.c); aTileArr[bi] = pt.tile; bi++; }
     }

@@ -164,7 +164,7 @@ function updTCK(dt) {
   if (far > 120) { TCK.giveUpT += dt; if (TCK.giveUpT > 8) { for (const m of alive) removeChar(m); return tckEnd('ТЦК потеряли тебя из виду', 'good'); } } else TCK.giveUpT = 0;
   // grab: two of them right next to you, or one when you are nearly down
   if (!P.car && !P.dead) {
-    const close = alive.filter(m => Math.hypot(m.x - P.x, m.z - P.z) < 1.7).length;
+    const close = alive.filter(m => Math.hypot(m.x - P.x, m.z - P.z) < 2.3).length;
     if (close >= 2 || (close >= 1 && S.hp < 25)) { TCK.grabT += dt; if (TCK.grabT > .3 && !TCK.grabMsg) { TCK.grabMsg = true; toast('✋ <b>ХВАТАЮТ!</b> Вырывайся!', 'bad', 1400); } if (TCK.grabT > 1.6) { TCK.grabMsg = false; tckGrabbed(); } }
     else { TCK.grabT = Math.max(0, TCK.grabT - dt * 2); TCK.grabMsg = false; }
   }

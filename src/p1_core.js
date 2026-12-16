@@ -21,7 +21,7 @@ const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const GT = { t: 0 }; // game clock (seconds)
 
 /* ---------- quality ---------- */
-const isMobile = matchMedia('(pointer:coarse)').matches;
+const isMobile = window.PG_DEVICE ? window.PG_DEVICE !== 'desktop' : matchMedia('(pointer:coarse)').matches;
 let QUAL = localStorage.getItem('gm2qual') || (isMobile ? 'med' : 'high');
 const QT = {
   low: { pr: 1, shadow: 0, rain: 250, tex: 256, pbr: false, post: false, msaa: 0, env: 0, grass: 0, phys: false },

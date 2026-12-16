@@ -59,12 +59,12 @@ function shelfMenu(kind) {
 // ---------- SaveSystem: slots, backup, export/import ----------
 function saveSlot(n) { save(); try { localStorage.setItem('gm2slot' + n, localStorage.getItem('gm2save')); localStorage.setItem('gm2slot' + n + 'meta', JSON.stringify({ d: Date.now(), money: S.money, story: S.story, day: S.day })); toast(`💾 Сохранено в слот ${n}`, 'good', 1400); } catch (e) { toast('Не удалось сохранить: память браузера заполнена', 'bad', 2400); } }
 function loadSlot(n) { const s = localStorage.getItem('gm2slot' + n); if (!s) return toast('Слот пустой', 'bad', 1200); try { JSON.parse(s); } catch (e) { return toast('Слот повреждён — загрузка отменена', 'bad', 2000); }
-  localStorage.setItem('gm2save_bak', localStorage.getItem('gm2save') || ''); localStorage.setItem('gm2save', s); location.reload(); }
+  localStorage.setItem('gm2save_bak', localStorage.getItem('gm2save') || ''); localStorage.setItem('gm2save', s); (window.PG_RELOAD || (() => location.reload()))(); }
 function slotMeta(n) { try { return JSON.parse(localStorage.getItem('gm2slot' + n + 'meta') || 'null'); } catch (e) { return null; } }
 function exportSave() { save(); const blob = new Blob([localStorage.getItem('gm2save')], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'GrandMellstroy2-save.json'; a.click(); }
-function importSave() { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => { const f = i.files[0]; if (!f) return; f.text().then(t => { try { const o = JSON.parse(t); if (typeof o.money !== 'number') throw 0; localStorage.setItem('gm2save_bak', localStorage.getItem('gm2save') || ''); localStorage.setItem('gm2save', t); location.reload(); } catch (e) { toast('Это не сохранение Grand Mellstroy 2', 'bad', 2000); } }); }; i.click(); }
-function restoreBackup() { const b = localStorage.getItem('gm2save_bak'); if (!b) return toast('Резервной копии нет', 'bad', 1400); localStorage.setItem('gm2save', b); location.reload(); }
-function newProfile() { if (!confirm('Начать новую игру? Текущий прогресс уйдёт в резервную копию.')) return; if (!confirm('Точно? Деньги, машины и квартиры обнулятся.')) return; localStorage.setItem('gm2save_bak', localStorage.getItem('gm2save') || ''); localStorage.removeItem('gm2save'); location.reload(); }
+function importSave() { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => { const f = i.files[0]; if (!f) return; f.text().then(t => { try { const o = JSON.parse(t); if (typeof o.money !== 'number') throw 0; localStorage.setItem('gm2save_bak', localStorage.getItem('gm2save') || ''); localStorage.setItem('gm2save', t); (window.PG_RELOAD || (() => location.reload()))(); } catch (e) { toast('Это не сохранение Grand Mellstroy 2', 'bad', 2000); } }); }; i.click(); }
+function restoreBackup() { const b = localStorage.getItem('gm2save_bak'); if (!b) return toast('Резервной копии нет', 'bad', 1400); localStorage.setItem('gm2save', b); (window.PG_RELOAD || (() => location.reload()))(); }
+function newProfile() { if (!confirm('Начать новую игру? Текущий прогресс уйдёт в резервную копию.')) return; if (!confirm('Точно? Деньги, машины и квартиры обнулятся.')) return; localStorage.setItem('gm2save_bak', localStorage.getItem('gm2save') || ''); localStorage.removeItem('gm2save'); (window.PG_RELOAD || (() => location.reload()))(); }
 // ---------- PhoneSystem ----------
 const phCss = document.createElement('style'); phCss.textContent = `
 #phone{position:fixed;right:14px;bottom:14px;width:min(330px,calc(100vw - 28px));height:min(560px,calc(100vh - 28px));z-index:70;background:#0d1117;border-radius:30px;border:3px solid #2b3240;box-shadow:0 20px 60px rgba(0,0,0,.6);color:#fff;font:14px Rubik,sans-serif;display:flex;flex-direction:column;overflow:hidden;transform:translateY(115%) rotate(4deg);transition:transform .35s cubic-bezier(.2,.9,.3,1.1);pointer-events:auto}
@@ -82,7 +82,7 @@ const phEl = document.createElement('div'); phEl.id = 'phone'; phEl.innerHTML = 
 const phBtn = document.createElement('button'); phBtn.id = 'phBtn'; phBtn.textContent = '📱'; document.body.appendChild(phBtn);
 const phScr = phEl.querySelector('#phScr'); let phOpen = false;
 phEl.querySelector('.phhome').onclick = () => phApp ? phHome() : phClose(); phBtn.onclick = () => phOpen ? phClose() : phOpenF();
-addEventListener('keydown', e => { if (e.code === 'KeyP' && playing && !menuOpen) phOpen ? phClose() : phOpenF(); });
+addEventListener('keydown', e => { if (e.code === 'KeyN' && playing && !menuOpen) phOpen ? phClose() : phOpenF(); });
 let phApp = null;
 function phOpenF() { if (!playing || CS.on) return; if (menuOpen) closeMenu(); phOpen = true; paused = true; phEl.classList.add('on'); phHome(); sfx('click'); if (document.pointerLockElement) document.exitPointerLock(); }
 function phClose() { phOpen = false; paused = false; phEl.classList.remove('on'); phApp = null; }
